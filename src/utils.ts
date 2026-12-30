@@ -771,12 +771,12 @@ async function getPhysicalSectorSize(drive: string): Promise<number | undefined>
  * the instance on the volume of the runner's temporary directory. Both directories must move: the data directory
  * holds the system databases, and the instance directory holds the resource database.
  *
- * @param {string[]} installArgs The setup arguments from the install-arguments input
+ * @param {string[]} switchNames The names of the switches in the install-arguments input, in upper case
  * @returns {Promise<string[]>} The setup arguments to add, empty if none are needed
  */
-export async function findInstanceDirArgs(installArgs: string[]): Promise<string[]> {
+export async function findInstanceDirArgs(switchNames: string[]): Promise<string[]> {
     // the user has chosen where the instance goes
-    if (installArgs.some((arg) => /^[/-](INSTANCEDIR|INSTALLSQLDATADIR)=/i.test(arg))) {
+    if (switchNames.includes('INSTANCEDIR') || switchNames.includes('INSTALLSQLDATADIR')) {
         return [];
     }
     // setup installs the instance in the Program Files directory by default

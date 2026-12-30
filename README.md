@@ -93,7 +93,9 @@ defined in [action.yml](./action.yml):
     db-collation: 'SQL_Latin1_General_CP1_CI_AS'
 
     # Any custom install arguments you wish to use. These must be in the format of
-    # "/ARG=VAL".
+    # "/ARG=VAL". An argument replaces the one that the action sets with the same
+    # name, for example "/FEATURES=SQLEngine,FullText". Set the SA password with
+    # sa-password, not with /SAPWD.
     install-arguments: ''
 
     # Wait for the database to respond successfully to queries before completing the
@@ -165,6 +167,30 @@ those, use the full commit SHA.
 [immutable-releases]: https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases
 
 ## Advanced
+
+### Install arguments
+
+Use `install-arguments` to pass more arguments to SQL Server setup. For the full
+list, see [Install SQL Server from the command prompt](https://learn.microsoft.com/en-us/sql/database-engine/install-windows/install-sql-server-from-the-command-prompt).
+An argument replaces the one that the action sets with the same name. For
+example, this installs full-text search with the database engine:
+
+```yaml
+- uses: tediousjs/setup-sqlserver@v4
+  with:
+    install-arguments: |
+      /FEATURES=SQLEngine,FullText
+```
+
+The action sets, among others, `/FEATURES=SQLEngine`,
+`/INSTANCENAME=MSSQLSERVER`, and `/SQLSYSADMINACCOUNTS` with the Administrators
+group. A new value replaces the whole old value, so keep `SQLEngine` in
+`/FEATURES`. The arguments of the action also override the settings in a
+`/CONFIGURATIONFILE`.
+
+Setup gets each argument exactly as you write it, so put a value that contains
+spaces in double quotes. The action doesn't accept `/SAPWD` here. Use the
+`sa-password` input, which the action also masks in the log.
 
 ### Cumulative updates
 

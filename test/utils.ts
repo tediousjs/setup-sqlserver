@@ -1416,12 +1416,7 @@ describe('utils', () => {
             await utils.findInstanceDirArgs([]);
             assert.equal(fsutilCalls()[0][1][2], 'C:');
         });
-        for (const arg of [
-            '/INSTANCEDIR="E:\\SQL"',
-            '/INSTALLSQLDATADIR="E:\\SQL"',
-            '/instancedir=E:\\SQL',
-            '-INSTALLSQLDATADIR=E:\\SQL',
-        ]) {
+        for (const arg of ['INSTANCEDIR', 'INSTALLSQLDATADIR']) {
             it(`does nothing if install-arguments has ${arg}`, async () => {
                 assert.deepEqual(await utils.findInstanceDirArgs(['/SQLTEMPDBFILECOUNT=4', arg]), []);
                 assert.equal(exec.getExecOutput.mock.callCount(), 0);

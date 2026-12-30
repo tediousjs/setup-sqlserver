@@ -188,9 +188,9 @@ describe('install', () => {
                     '/SAPWD="An0ther-Passw0rd"',
                     '/IACCEPTSQLSERVERLICENSETERMS',
                     '/ENABLERANU=1',
-                    '/SQLTEMPDBFILECOUNT=4',
                     '/UPDATEENABLED=1',
                     '/UpdateSource="C:\\tmp\\update"',
+                    '/SQLTEMPDBFILECOUNT=4',
                 ],
                 { windowsVerbatimArguments: true, ignoreReturnCode: true },
             ]);
@@ -205,7 +205,7 @@ describe('install', () => {
         ]);
         await install();
         assert.equal(utils.findInstanceDirArgs.mock.callCount(), 1);
-        assert.deepEqual(utils.findInstanceDirArgs.mock.calls[0].arguments, [['/SQLTEMPDBFILECOUNT=4']]);
+        assert.deepEqual(utils.findInstanceDirArgs.mock.calls[0].arguments, [['SQLTEMPDBFILECOUNT']]);
         assert.deepEqual(exec.exec.mock.calls[0].arguments[1].slice(-5), [
             '/IACCEPTSQLSERVERLICENSETERMS',
             '/INSTANCEDIR="D:\\Microsoft SQL Server"',
@@ -213,6 +213,23 @@ describe('install', () => {
             '/ENABLERANU=1',
             '/SQLTEMPDBFILECOUNT=4',
         ]);
+    });
+    it('replaces the default arguments with those in install-arguments', async () => {
+        utils.gatherInputs.mock.mockImplementation(() => defaultInputs({
+            installArgs: ['/FEATURES=SQLEngine,FullText /TCPENABLED=0 /INSTANCEDIR="D:\\SQL Server"'],
+        }));
+        await install();
+        const args = exec.exec.mock.calls[0].arguments[1] as string[];
+        assert.deepEqual(args.filter((arg) => /^\/(FEATURES|TCPENABLED)=/.test(arg)), ['/FEATURES=SQLEngine,FullText', '/TCPENABLED=0']);
+        // the directories in install-arguments also turn off the move away from a volume with large sectors
+        assert.deepEqual(utils.findInstanceDirArgs.mock.calls[0].arguments, [['FEATURES', 'TCPENABLED', 'INSTANCEDIR']]);
+    });
+    it('rejects an SA password in install-arguments before it downloads anything', async () => {
+        utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ installArgs: ['/SAPWD=hunter2'], odbcVersion: '18' }));
+        await assert.rejects(() => install(), { message: /sa-password input/ });
+        assert.equal(installOdbc.mock.callCount(), 0);
+        assert.equal(utils.downloadBoxInstaller.mock.callCount(), 0);
+        assert.equal(exec.exec.mock.callCount(), 0);
     });
     it('escapes the password and collation so that setup gets them unchanged', async () => {
         utils.gatherInputs.mock.mockImplementation(() => defaultInputs({

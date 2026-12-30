@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import * as core from '@actions/core';
 import * as exec from '@actions/exec';
 import { decodeLogFile } from './log-file.ts';
-import { getDefaultArguments } from './setup-args.ts';
+import { combineArguments, getDefaultArguments, parseInstallArguments } from './setup-args.ts';
 import { findCachedTool, getMediaUrls } from './tool-cache.ts';
 import { type VersionConfig, VERSIONS } from './versions.ts';
 import {
@@ -81,6 +81,7 @@ export default async function install() {
         odbcVersion,
         installUpdates,
     } = gatherInputs();
+    const switches = parseInstallArguments(installArgs);
     // we only support windows for now. But allow crazy people to skip this check if they like...
     if (!skipOsCheck && core.platform.platform !== 'win32') {
         throw new Error(`setup-sqlserver only supports Windows runners, got: ${core.platform.platform}`);
@@ -122,6 +123,7 @@ export default async function install() {
     }
     // Initial checks complete - fetch the installer
     const toolPath = await core.group(`Fetching install media for ${version}`, () => findOrDownloadTool(config));
+    const updateArgs: string[] = [];
     if (installUpdates) {
         if (!config.updateUrl) {
             core.info('Skipping update installation - version not supported');
@@ -136,22 +138,21 @@ export default async function install() {
                 }
             });
             if (updatePath) {
-                installArgs.push('/UPDATEENABLED=1', `/UpdateSource=${quoteWindowsArgument(dirname(updatePath))}`);
+                updateArgs.push('/UPDATEENABLED=1', `/UpdateSource=${quoteWindowsArgument(dirname(updatePath))}`);
             }
         }
     }
     const instanceName = 'MSSQLSERVER';
     // move the instance off the default volume if SQL Server can't use it
-    const instanceDirArgs = await findInstanceDirArgs(installArgs);
+    const instanceDirArgs = await findInstanceDirArgs(switches.map(({ name }) => name));
     try {
-        // @todo - make sure that the arguments are unique / don't conflict
-        // the arguments are passed verbatim, and so the user's install-arguments are passed as they are given
-        const exitCode = await core.group('Installing SQL Server', () => exec.exec(`"${toolPath}"`, [
+        const setupArgs = combineArguments([
             ...getDefaultArguments({ instanceName, collation, password }),
             ...instanceDirArgs,
             ...(config.installArgs ?? []),
-            ...installArgs,
-        ], {
+            ...updateArgs,
+        ], switches);
+        const exitCode = await core.group('Installing SQL Server', () => exec.exec(`"${toolPath}"`, setupArgs, {
             windowsVerbatimArguments: true,
             ignoreReturnCode: true,
         }));
