@@ -11,6 +11,7 @@ import { getProxyUrl } from '@actions/http-client/lib/proxy';
 import * as io from '@actions/io';
 import * as tc from '@actions/tool-cache';
 import { generateFileHash } from './crypto.ts';
+import { DEFAULT_INSTANCE } from './setup-args.ts';
 import { cacheToolDir, cacheToolFile, getMediaUrls } from './tool-cache.ts';
 import type { VersionConfig } from './versions.ts';
 import { quoteWindowsArgument } from './windows-args.ts';
@@ -151,19 +152,20 @@ const READINESS_ATTEMPTS = 6;
  * rejecting.
  *
  * @param {string} password
+ * @param {string} instanceName
  * @returns {Promise<DatabaseReadiness>}
  */
-export async function waitForDatabase(password: string): Promise<DatabaseReadiness> {
+export async function waitForDatabase(password: string, instanceName: string): Promise<DatabaseReadiness> {
     try {
         let attempts = 1;
-        let res = await queryDatabase(password);
+        let res = await queryDatabase(password, instanceName);
         while (res !== 0 && attempts < READINESS_ATTEMPTS) {
             const waitTime = 2 ** (attempts - 1);
             core.debug(`Database not ready, waiting ${waitTime} second${waitTime === 1 ? '' : 's'}`);
             await delay(waitTime * 1000);
             attempts++;
             core.debug(`Checking database, attempt ${attempts} of ${READINESS_ATTEMPTS}`);
-            res = await queryDatabase(password);
+            res = await queryDatabase(password, instanceName);
         }
         if (res !== 0) {
             return { status: 'not-ready', attempts };
@@ -183,12 +185,14 @@ export async function waitForDatabase(password: string): Promise<DatabaseReadine
  * backslash, it keeps the second backslash that the Windows quoting rules add.
  *
  * @param {string} password
+ * @param {string} instanceName
  * @returns {Promise<number>} The sqlcmd exit code
  */
-function queryDatabase(password: string) {
+function queryDatabase(password: string, instanceName: string) {
     return exec.exec('sqlcmd', [
         '-S',
-        '(local)',
+        // the default instance has no name in a connection
+        instanceName.toUpperCase() === DEFAULT_INSTANCE ? '(local)' : `(local)\\${instanceName}`,
         '-U',
         'sa',
         '-l',
@@ -681,7 +685,8 @@ export async function gatherErrorLogs(instanceName: string): Promise<string[]> {
  */
 async function findErrorLogPath(instanceName: string): Promise<string | undefined> {
     const instanceIds = await queryRegistry('HKLM\\SOFTWARE\\Microsoft\\Microsoft SQL Server\\Instance Names\\SQL');
-    const instanceId = instanceIds.get(instanceName);
+    // instance names aren't case-sensitive
+    const [, instanceId] = [...instanceIds].find(([name]) => name.toUpperCase() === instanceName.toUpperCase()) ?? [];
     if (!instanceId) {
         return undefined;
     }

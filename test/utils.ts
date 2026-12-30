@@ -399,7 +399,7 @@ describe('utils', () => {
     });
     describe('.waitForDatabase()', () => {
         it('is ready when the first login succeeds', async () => {
-            const res = await utils.waitForDatabase('password');
+            const res = await utils.waitForDatabase('password', 'MSSQLSERVER');
             assert.deepEqual(res, { status: 'ready', attempts: 1 });
             assert.equal(exec.exec.mock.callCount(), 1);
             assert.equal(delay.mock.callCount(), 0);
@@ -408,7 +408,7 @@ describe('utils', () => {
         describe('with another variable and another password in the environment', () => {
             useEnv(() => ({ SETUP_SQLSERVER_TEST: 'kept', SQLCMDPASSWORD: 'other password' }));
             it('passes a login timeout on the command line and the password in the environment', async () => {
-                await utils.waitForDatabase('Ab1 cd\\');
+                await utils.waitForDatabase('Ab1 cd\\', 'MSSQLSERVER');
                 assert.equal(exec.exec.mock.callCount(), 1);
                 const call = exec.exec.mock.calls[0];
                 assert.equal(call.arguments[0], 'sqlcmd');
@@ -419,10 +419,23 @@ describe('utils', () => {
                 assert.equal(process.env.SQLCMDPASSWORD, 'other password');
             });
         });
+        for (const [instanceName, server] of [
+            ['MSSQLSERVER', '(local)'],
+            ['mssqlserver', '(local)'],
+            ['SQL2022', '(local)\\SQL2022'],
+        ]) {
+            it(`logs in to the instance ${instanceName}`, async () => {
+                let call = 0;
+                exec.exec.mock.mockImplementation(async () => (++call > 1 ? 0 : 1));
+                await utils.waitForDatabase('password', instanceName);
+                const servers = exec.exec.mock.calls.map((c) => c.arguments[1] as string[]).map((args) => args[args.indexOf('-S') + 1]);
+                assert.deepEqual(servers, [server, server]);
+            });
+        }
         it('retries with an exponential backoff until the database is ready', async () => {
             let call = 0;
             exec.exec.mock.mockImplementation(async () => (++call >= 3 ? 0 : 1));
-            const res = await utils.waitForDatabase('password');
+            const res = await utils.waitForDatabase('password', 'MSSQLSERVER');
             assert.deepEqual(res, { status: 'ready', attempts: 3 });
             assert.equal(exec.exec.mock.callCount(), 3);
             assert.deepEqual(delay.mock.calls.map((c) => c.arguments[0]), [1000, 2000]);
@@ -431,14 +444,14 @@ describe('utils', () => {
         it('is ready when the last attempt succeeds', async () => {
             let call = 0;
             exec.exec.mock.mockImplementation(async () => (++call >= 6 ? 0 : 1));
-            const res = await utils.waitForDatabase('password');
+            const res = await utils.waitForDatabase('password', 'MSSQLSERVER');
             assert.deepEqual(res, { status: 'ready', attempts: 6 });
             assert.deepEqual(delay.mock.calls.map((c) => c.arguments[0]), [1000, 2000, 4000, 8000, 16000]);
             assert.deepEqual(core.info.mock.calls.map((c) => c.arguments[0]), ['Database ready after 6 attempts']);
         });
         it('gives up after 6 attempts', async () => {
             exec.exec.mock.mockImplementation(async () => 1);
-            const res = await utils.waitForDatabase('password');
+            const res = await utils.waitForDatabase('password', 'MSSQLSERVER');
             assert.deepEqual(res, { status: 'not-ready', attempts: 6 });
             assert.equal(exec.exec.mock.callCount(), 6);
             assert.deepEqual(delay.mock.calls.map((c) => c.arguments[0]), [1000, 2000, 4000, 8000, 16000]);
@@ -458,7 +471,7 @@ describe('utils', () => {
         });
         it('matches the wait-for-ready description', async () => {
             exec.exec.mock.mockImplementation(async () => 1);
-            const res = await utils.waitForDatabase('password');
+            const res = await utils.waitForDatabase('password', 'MSSQLSERVER');
             assert.equal(res.status, 'not-ready');
             const { attempts } = res as { attempts: number };
             const waits = delay.mock.calls.map((c) => c.arguments[0] / 1000);
@@ -470,7 +483,7 @@ describe('utils', () => {
             exec.exec.mock.mockImplementation(async () => {
                 throw new Error('Unable to locate executable file: sqlcmd.');
             });
-            const res = await utils.waitForDatabase('password');
+            const res = await utils.waitForDatabase('password', 'MSSQLSERVER');
             assert.deepEqual(res, { status: 'unavailable', reason: 'Unable to locate executable file: sqlcmd.' });
             assert.equal(exec.exec.mock.callCount(), 1);
             assert.equal(delay.mock.callCount(), 0);
@@ -484,7 +497,7 @@ describe('utils', () => {
                 }
                 return 1;
             });
-            const res = await utils.waitForDatabase('password');
+            const res = await utils.waitForDatabase('password', 'MSSQLSERVER');
             assert.deepEqual(res, { status: 'unavailable', reason: 'spawn failed' });
             assert.equal(exec.exec.mock.callCount(), 2);
             assert.deepEqual(delay.mock.calls.map((c) => c.arguments[0]), [1000]);
@@ -1312,6 +1325,11 @@ describe('utils', () => {
                     ['reg', ['query', instanceNamesKey], { ignoreReturnCode: true, silent: true }],
                     ['reg', ['query', parametersKey], { ignoreReturnCode: true, silent: true }],
                 ]);
+                assert.equal(globCreate.mock.callCount(), 0);
+            });
+            it('finds the instance when its name has another case', async () => {
+                const res = await utils.gatherErrorLogs('mssqlserver');
+                assert.equal(res.at(-1), `${logDirectory}\\ERRORLOG`);
                 assert.equal(globCreate.mock.callCount(), 0);
             });
             it('accepts a space after the -e startup parameter', async () => {

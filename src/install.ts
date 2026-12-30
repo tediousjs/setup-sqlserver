@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import * as core from '@actions/core';
 import * as exec from '@actions/exec';
 import { decodeLogFile } from './log-file.ts';
-import { combineArguments, getDefaultArguments, parseInstallArguments } from './setup-args.ts';
+import { combineArguments, getDefaultArguments, getInstanceName, parseInstallArguments } from './setup-args.ts';
 import { findCachedTool, getMediaUrls } from './tool-cache.ts';
 import { type VersionConfig, VERSIONS } from './versions.ts';
 import {
@@ -142,12 +142,12 @@ export default async function install() {
             }
         }
     }
-    const instanceName = 'MSSQLSERVER';
+    const instanceName = getInstanceName(switches);
     // move the instance off the default volume if SQL Server can't use it
     const instanceDirArgs = await findInstanceDirArgs(switches.map(({ name }) => name));
     try {
         const setupArgs = combineArguments([
-            ...getDefaultArguments({ instanceName, collation, password }),
+            ...getDefaultArguments({ collation, password }),
             ...instanceDirArgs,
             ...(config.installArgs ?? []),
             ...updateArgs,
@@ -168,7 +168,7 @@ export default async function install() {
         core.setOutput('sa-password', password);
         core.setOutput('instance-name', instanceName);
         if (wait) {
-            const readiness = await core.group('Waiting for database', () => waitForDatabase(password));
+            const readiness = await core.group('Waiting for database', () => waitForDatabase(password, instanceName));
             if (readiness.status === 'unavailable') {
                 if (rebootRequired) {
                     throw new Error(`Unable to check that the database is ready after setup requested a reboot (exit code 3010) that could not be performed, because sqlcmd could not run: ${readiness.reason}`);

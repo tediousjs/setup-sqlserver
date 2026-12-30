@@ -1,6 +1,11 @@
 import { quoteWindowsArgument } from './windows-args.ts';
 
 /**
+ * The instance name that SQL Server uses for the default instance.
+ */
+export const DEFAULT_INSTANCE = 'MSSQLSERVER';
+
+/**
  * A switch from the install-arguments input.
  */
 export interface SetupSwitch {
@@ -98,8 +103,18 @@ export function combineArguments(defaults: string[], switches: SetupSwitch[]): s
     ];
 }
 
+/**
+ * Get the name of the instance that setup installs.
+ *
+ * @param {SetupSwitch[]} switches The switches from install-arguments
+ * @returns {string}
+ */
+export function getInstanceName(switches: SetupSwitch[]): string {
+    const [, value = ''] = switches.findLast(({ name }) => name === 'INSTANCENAME')?.text.match(/=(.*)$/) ?? [];
+    return value.replaceAll('"', '').trim() || DEFAULT_INSTANCE;
+}
+
 export interface SetupOptions {
-    instanceName: string;
     collation: string;
     password: string;
 }
@@ -110,12 +125,12 @@ export interface SetupOptions {
  * @param {SetupOptions} options
  * @returns {string[]}
  */
-export function getDefaultArguments({ instanceName, collation, password }: SetupOptions): string[] {
+export function getDefaultArguments({ collation, password }: SetupOptions): string[] {
     return [
         '/q',
         '/ACTION=Install',
         '/FEATURES=SQLEngine', //,FullText,RS,Tools
-        `/INSTANCENAME=${instanceName}`,
+        `/INSTANCENAME=${DEFAULT_INSTANCE}`,
         // '/SQLSVCACCOUNT="NT SERVICE\\MSSQLSERVER"',
         '/SQLSYSADMINACCOUNTS="BUILTIN\\ADMINISTRATORS"',
         '/TCPENABLED=1',

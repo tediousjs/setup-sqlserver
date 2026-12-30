@@ -192,6 +192,20 @@ Setup gets each argument exactly as you write it, so put a value that contains
 spaces in double quotes. The action doesn't accept `/SAPWD` here. Use the
 `sa-password` input, which the action also masks in the log.
 
+To install a named instance, set `/INSTANCENAME`. The `instance-name` output and
+the readiness check then use that name. A named instance listens on a TCP port
+that SQL Server chooses. To connect to it by name over
+TCP, for example as `localhost\SQL2022`, also start the SQL Server Browser
+service:
+
+```yaml
+- uses: tediousjs/setup-sqlserver@v4
+  with:
+    install-arguments: |
+      /INSTANCENAME=SQL2022
+      /BROWSERSVCSTARTUPTYPE=Automatic
+```
+
 ### Cumulative updates
 
 When `install-updates: true` is set for a version with a configured update URL,
@@ -279,7 +293,7 @@ setup, the action reads the sector size of the Program Files volume with
 temporary directory (D: on GitHub-hosted runners) reports 4 KB or less, the
 action installs the instance in `D:\Microsoft SQL Server` and logs a warning.
 The system databases, user databases, logs and backups then go to
-`D:\Microsoft SQL Server\MSSQLnn.MSSQLSERVER\MSSQL\`, so use
+`D:\Microsoft SQL Server\MSSQLnn.<instance name>\MSSQL\`, so use
 `SERVERPROPERTY('InstanceDefaultDataPath')` rather than a fixed path to find
 them. If no such volume exists, the action logs a warning and runs setup with
 the default directories.

@@ -1,14 +1,14 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { combineArguments, getDefaultArguments, parseInstallArguments } from '../src/setup-args.ts';
+import { combineArguments, getDefaultArguments, getInstanceName, parseInstallArguments } from '../src/setup-args.ts';
 
-const defaults = getDefaultArguments({ instanceName: 'MSSQLSERVER', collation: 'Latin1_General_CI_AS', password: 'secret' });
+const defaults = getDefaultArguments({ collation: 'Latin1_General_CI_AS', password: 'secret' });
 const combine = (lines: string[], extra: string[] = []) => combineArguments([...defaults, ...extra], parseInstallArguments(lines));
 
 describe('setup-args', () => {
     describe('.getDefaultArguments()', () => {
         it('quotes the values', () => {
-            const args = getDefaultArguments({ instanceName: 'MSSQLSERVER', collation: 'A B', password: 'a "b\\' });
+            const args = getDefaultArguments({ collation: 'A B', password: 'a "b\\' });
             assert.ok(args.includes('/SQLCOLLATION="A B"'));
             assert.ok(args.includes('/SAPWD="a \\"b\\\\"'));
         });
@@ -43,6 +43,23 @@ describe('setup-args', () => {
         it('accepts other switches with a similar name', () => {
             assert.equal(parseInstallArguments(['/SAPWDX=1', '/A="/SAPWD=x"']).length, 2);
         });
+    });
+    describe('.getInstanceName()', () => {
+        for (const [lines, expected] of [
+            [[], 'MSSQLSERVER'],
+            [['/INSTANCEID=X /FEATURES=SQLEngine'], 'MSSQLSERVER'],
+            [['/INSTANCENAME=SQL2022'], 'SQL2022'],
+            [['/InstanceName="Sql2022" /A'], 'Sql2022'],
+            [['"/INSTANCENAME=SQL2022"'], 'SQL2022'],
+            [['/INSTANCENAME=SQL2022 "/SQLSVCACCOUNT=NT AUTHORITY\\Network Service"'], 'SQL2022'],
+            [['/INSTANCENAME=ONE', '/INSTANCENAME=TWO'], 'TWO'],
+            [['/INSTANCENAME='], 'MSSQLSERVER'],
+            [['/INSTANCENAME'], 'MSSQLSERVER'],
+        ] as [string[], string][]) {
+            it(`gives ${expected} for ${JSON.stringify(lines)}`, () => {
+                assert.equal(getInstanceName(parseInstallArguments(lines)), expected);
+            });
+        }
     });
     describe('.combineArguments()', () => {
         it('adds switches that the action does not set', () => {

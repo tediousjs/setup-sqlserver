@@ -224,6 +224,16 @@ describe('install', () => {
         // the directories in install-arguments also turn off the move away from a volume with large sectors
         assert.deepEqual(utils.findInstanceDirArgs.mock.calls[0].arguments, [['FEATURES', 'TCPENABLED', 'INSTANCEDIR']]);
     });
+    it('uses the instance name from install-arguments everywhere', async () => {
+        utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ installArgs: ['/INSTANCENAME="SQL2022"'] }));
+        core.isDebug.mock.mockImplementation(() => true);
+        await install();
+        const args = exec.exec.mock.calls[0].arguments[1] as string[];
+        assert.deepEqual(args.filter((arg) => arg.startsWith('/INSTANCENAME')), ['/INSTANCENAME="SQL2022"']);
+        assert.deepEqual(core.setOutput.mock.calls[1].arguments, ['instance-name', 'SQL2022']);
+        assert.deepEqual(utils.waitForDatabase.mock.calls[0].arguments, ['secret password', 'SQL2022']);
+        assert.deepEqual(utils.gatherErrorLogs.mock.calls[0].arguments, ['SQL2022']);
+    });
     it('rejects an SA password in install-arguments before it downloads anything', async () => {
         utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ installArgs: ['/SAPWD=hunter2'], odbcVersion: '18' }));
         await assert.rejects(() => install(), { message: /sa-password input/ });
@@ -245,7 +255,7 @@ describe('install', () => {
         assert.equal(args[args.indexOf('/SAPWD="Ab1\\"cd ef\\\\"') + 1], '/IACCEPTSQLSERVERLICENSETERMS');
         // the action's own outputs and readiness check use the password as it was given
         assert.deepEqual(core.setOutput.mock.calls[0].arguments, ['sa-password', 'Ab1"cd ef\\']);
-        assert.deepEqual(utils.waitForDatabase.mock.calls[0].arguments, ['Ab1"cd ef\\']);
+        assert.deepEqual(utils.waitForDatabase.mock.calls[0].arguments, ['Ab1"cd ef\\', 'MSSQLSERVER']);
     });
     it('warns and waits for the database if setup requests a reboot', async () => {
         exec.exec.mock.mockImplementation(async () => 3010);
@@ -429,7 +439,7 @@ describe('install', () => {
         });
         await install();
         assert.equal(checkedIn, 'Waiting for database');
-        assert.deepEqual(utils.waitForDatabase.mock.calls[0].arguments, ['secret password']);
+        assert.deepEqual(utils.waitForDatabase.mock.calls[0].arguments, ['secret password', 'MSSQLSERVER']);
     });
     it('does not check the database if wait-for-ready is false', async () => {
         utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ wait: false }));
