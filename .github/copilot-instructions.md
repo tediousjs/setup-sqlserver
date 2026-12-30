@@ -89,6 +89,7 @@ The build step (`npm run build`) also runs `npm run docs`, which regenerates the
   - To keep branches up to date with the base branch, **rebase** onto it rather than merging it in.
   - Expect `lib/` conflicts when rebasing (including `--autosquash`) whenever more than one replayed commit rebuilt it. `lib/main/index.js` is a single minified line, so don't hand-merge it or its source map: resolve the source conflicts, run `npm run build`, `git add lib/`, then continue.
   - All changes must go through a **pull request** — no direct commits to master.
+  - Releases are immutable, so a published version tag can't move. Never create a GitHub release for a major tag such as `v4`: it would lock the tag, and `misc/publish.sh` could no longer move it.
 - **Node version:** Pinned to 24 via `.nvmrc`. The action runs using `node24` (set in `action.yml`).
 - **Imports:** Use the `type` keyword for type-only imports (e.g., `import type { Foo } from './bar'`). When importing both types and values from the same module, use a single import with inline `type` (e.g., `import { type Foo, bar } from './baz'`). Imports are ordered alphabetically by module path, grouped as: `node:` built-ins first, then external packages, then local file imports.
 - **ESLint rules:** Trailing commas required on multiline, semicolons required, no variable shadowing. `@typescript-eslint/no-explicit-any` is disabled in test files.
