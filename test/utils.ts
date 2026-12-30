@@ -405,13 +405,19 @@ describe('utils', () => {
             assert.equal(delay.mock.callCount(), 0);
             assert.deepEqual(core.info.mock.calls.map((c) => c.arguments[0]), ['Database ready']);
         });
-        it('passes the password and a login timeout to sqlcmd', async () => {
-            await utils.waitForDatabase('Ab1 cd\\');
-            assert.equal(exec.exec.mock.callCount(), 1);
-            const call = exec.exec.mock.calls[0];
-            assert.equal(call.arguments[0], 'sqlcmd');
-            assert.deepEqual(call.arguments[1], ['-S', '(local)', '-U', 'sa', '-P', 'Ab1 cd\\', '-l', '5', '-Q', 'SELECT @@VERSION']);
-            assert.deepEqual(call.arguments[2], { ignoreReturnCode: true });
+        describe('with another variable and another password in the environment', () => {
+            useEnv(() => ({ SETUP_SQLSERVER_TEST: 'kept', SQLCMDPASSWORD: 'other password' }));
+            it('passes a login timeout on the command line and the password in the environment', async () => {
+                await utils.waitForDatabase('Ab1 cd\\');
+                assert.equal(exec.exec.mock.callCount(), 1);
+                const call = exec.exec.mock.calls[0];
+                assert.equal(call.arguments[0], 'sqlcmd');
+                assert.deepEqual(call.arguments[1], ['-S', '(local)', '-U', 'sa', '-l', '5', '-Q', 'SELECT @@VERSION']);
+                assert.equal(process.env.SETUP_SQLSERVER_TEST, 'kept');
+                assert.deepEqual(call.arguments[2], { ignoreReturnCode: true, env: { ...process.env, SQLCMDPASSWORD: 'Ab1 cd\\' } });
+                // only sqlcmd gets the password
+                assert.equal(process.env.SQLCMDPASSWORD, 'other password');
+            });
         });
         it('retries with an exponential backoff until the database is ready', async () => {
             let call = 0;

@@ -56,8 +56,8 @@ export interface Inputs {
 }
 
 /**
- * Register the SA password as a secret, so that it shows as *** in the logs of this and later steps. The setup and
- * sqlcmd command lines that the action logs can show the password in its escaped form, so mask that form too.
+ * Register the SA password as a secret, so that it shows as *** in the logs of this and later steps. The setup
+ * command line that the action logs can show the password in its escaped form, so mask that form too.
  *
  * @param {string} password
  */
@@ -178,7 +178,9 @@ export async function waitForDatabase(password: string): Promise<DatabaseReadine
 }
 
 /**
- * Use sqlcmd to check once if the SQL Server instance accepts logins.
+ * Use sqlcmd to check once if the SQL Server instance accepts logins. Pass the password in the environment, which
+ * keeps it off the command line. sqlcmd also misreads some passwords there: when a quoted value ends with a
+ * backslash, it keeps the second backslash that the Windows quoting rules add.
  *
  * @param {string} password
  * @returns {Promise<number>} The sqlcmd exit code
@@ -189,14 +191,14 @@ function queryDatabase(password: string) {
         '(local)',
         '-U',
         'sa',
-        '-P',
-        password,
         '-l',
         '5',
         '-Q',
         'SELECT @@VERSION',
     ], {
         ignoreReturnCode: true,
+        // this replaces the whole environment, so keep the rest of it
+        env: { ...process.env, SQLCMDPASSWORD: password } as Record<string, string>,
     });
 }
 
