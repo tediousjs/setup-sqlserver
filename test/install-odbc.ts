@@ -56,11 +56,12 @@ describe('install-odbc', () => {
                 'msiexec',
                 [
                     '/passive',
+                    '/norestart',
                     '/i',
                     '"C:\\tmp\\msodbcsql.msi"',
                     'IACCEPTMSODBCSQLLICENSETERMS=YES',
                 ],
-                { windowsVerbatimArguments: true },
+                { windowsVerbatimArguments: true, ignoreReturnCode: true },
             ]);
         });
         it('installs from web (x64)', async () => {
@@ -73,11 +74,12 @@ describe('install-odbc', () => {
                 'msiexec',
                 [
                     '/passive',
+                    '/norestart',
                     '/i',
                     '"C:\\tmp\\cache\\msodbcsql.msi"',
                     'IACCEPTMSODBCSQLLICENSETERMS=YES',
                 ],
-                { windowsVerbatimArguments: true },
+                { windowsVerbatimArguments: true, ignoreReturnCode: true },
             ]);
         });
         it('installs from web (x32)', async () => {
@@ -90,11 +92,12 @@ describe('install-odbc', () => {
                 'msiexec',
                 [
                     '/passive',
+                    '/norestart',
                     '/i',
                     '"C:\\tmp\\cache\\msodbcsql.msi"',
                     'IACCEPTMSODBCSQLLICENSETERMS=YES',
                 ],
-                { windowsVerbatimArguments: true },
+                { windowsVerbatimArguments: true, ignoreReturnCode: true },
             ]);
         });
     });

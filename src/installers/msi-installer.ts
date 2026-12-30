@@ -53,6 +53,7 @@ export class MsiInstaller extends Installer {
         path = joinPaths(path, `${this.name}.msi`);
         core.info('Running installer');
         const args: string[] = [
+            '/norestart',
             '/i',
             `"${path}"`,
         ];
@@ -65,9 +66,17 @@ export class MsiInstaller extends Installer {
         if (this.silent) {
             args.unshift('/passive');
         }
-        await exec.exec('msiexec', args, {
+        const exitCode = await exec.exec('msiexec', args, {
             windowsVerbatimArguments: true,
+            ignoreReturnCode: true,
         });
+        if (exitCode === 3010) {
+            // the install succeeded, but Windows must replace files in use at the next restart, which isn't possible
+            // mid-job
+            core.warning(`${this.name} installer succeeded but requested a reboot (exit code 3010); continuing without rebooting, but later installers can fail until the runner restarts`);
+        } else if (exitCode !== 0) {
+            throw new Error(`${this.name} installer failed with exit code ${exitCode}`);
+        }
         core.info('Install complete');
     }
 }

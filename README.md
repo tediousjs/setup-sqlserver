@@ -237,6 +237,11 @@ the action then fails if the instance doesn't respond to queries, or if
 `sqlcmd` can't run to check it. After a normal install, the action only warns
 in both cases.
 
+The ODBC and Native Client installers can also ask for a reboot. The action then
+logs a warning and carries on, and it never lets them restart the runner. SQL
+Server setup runs next, and it can fail while a reboot is pending. If it does,
+restart the runner before you run the job again.
+
 ### Disks with large sectors
 
 SQL Server can't start from a volume whose physical sector size is over 4 KB.

@@ -57,12 +57,13 @@ describe('install-native-client', () => {
                 'msiexec',
                 [
                     '/passive',
+                    '/norestart',
                     '/i',
                     '"C:\\tmp\\sqlncli.msi"',
                     'APPGUID={0CC618CE-F36A-415E-84B4-FB1BFF6967E1}',
                     'IACCEPTSQLNCLILICENSETERMS=YES',
                 ],
-                { windowsVerbatimArguments: true },
+                { windowsVerbatimArguments: true, ignoreReturnCode: true },
             ]);
         });
         it('installs from web (x64)', async () => {
@@ -76,12 +77,13 @@ describe('install-native-client', () => {
                 'msiexec',
                 [
                     '/passive',
+                    '/norestart',
                     '/i',
                     '"C:\\tmp\\cache\\sqlncli.msi"',
                     'APPGUID={0CC618CE-F36A-415E-84B4-FB1BFF6967E1}',
                     'IACCEPTSQLNCLILICENSETERMS=YES',
                 ],
-                { windowsVerbatimArguments: true },
+                { windowsVerbatimArguments: true, ignoreReturnCode: true },
             ]);
         });
         it('installs from web (x32)', async () => {
@@ -94,12 +96,13 @@ describe('install-native-client', () => {
                 'msiexec',
                 [
                     '/passive',
+                    '/norestart',
                     '/i',
                     '"C:\\tmp\\cache\\sqlncli.msi"',
                     'APPGUID={0CC618CE-F36A-415E-84B4-FB1BFF6967E1}',
                     'IACCEPTSQLNCLILICENSETERMS=YES',
                 ],
-                { windowsVerbatimArguments: true },
+                { windowsVerbatimArguments: true, ignoreReturnCode: true },
             ]);
         });
     });

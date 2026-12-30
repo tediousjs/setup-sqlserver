@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 const core = {
     info: mock.fn(),
     debug: mock.fn(),
+    warning: mock.fn(),
 };
 const tc = {
     find: mock.fn(() => ''),
@@ -26,7 +27,7 @@ const { toCacheVersion } = await import('../../src/tool-cache.ts');
 
 describe('MsiInstaller', () => {
     beforeEach(() => {
-        for (const fn of [core.info, core.debug, tc.find, tc.downloadTool, tc.cacheFile, io.mv, exec.exec]) {
+        for (const fn of [core.info, core.debug, core.warning, tc.find, tc.downloadTool, tc.cacheFile, io.mv, exec.exec]) {
             fn.mock.resetCalls();
         }
         tc.find.mock.mockImplementation(() => '');
@@ -166,8 +167,8 @@ describe('MsiInstaller', () => {
             assert.equal(exec.exec.mock.callCount(), 1);
             assert.deepEqual(exec.exec.mock.calls[0].arguments, [
                 'msiexec',
-                ['/passive', '/i', '"C:\\cache\\test\\x86\\test.msi"'],
-                { windowsVerbatimArguments: true },
+                ['/passive', '/norestart', '/i', '"C:\\cache\\test\\x86\\test.msi"'],
+                { windowsVerbatimArguments: true, ignoreReturnCode: true },
             ]);
         });
         it('downloads the tool if no cached path if found', async () => {
@@ -181,8 +182,8 @@ describe('MsiInstaller', () => {
             assert.equal(tc.cacheFile.mock.callCount(), 1);
             assert.deepEqual(exec.exec.mock.calls[0].arguments, [
                 'msiexec',
-                ['/passive', '/i', '"C:\\cache\\installer\\test.msi"'],
-                { windowsVerbatimArguments: true },
+                ['/passive', '/norestart', '/i', '"C:\\cache\\installer\\test.msi"'],
+                { windowsVerbatimArguments: true, ignoreReturnCode: true },
             ]);
         });
         it('installs with APPGUID option if supplied', async () => {
@@ -196,8 +197,8 @@ describe('MsiInstaller', () => {
             await installer.install();
             assert.deepEqual(exec.exec.mock.calls[0].arguments, [
                 'msiexec',
-                ['/passive', '/i', '"C:\\cache\\installer\\test.msi"', `APPGUID={${appGuid}}`],
-                { windowsVerbatimArguments: true },
+                ['/passive', '/norestart', '/i', '"C:\\cache\\installer\\test.msi"', `APPGUID={${appGuid}}`],
+                { windowsVerbatimArguments: true, ignoreReturnCode: true },
             ]);
         });
         it('installs without /passive flag if not silent', async () => {
@@ -210,10 +211,35 @@ describe('MsiInstaller', () => {
             await installer.install();
             assert.deepEqual(exec.exec.mock.calls[0].arguments, [
                 'msiexec',
-                ['/i', '"C:\\cache\\installer\\test.msi"'],
-                { windowsVerbatimArguments: true },
+                ['/norestart', '/i', '"C:\\cache\\installer\\test.msi"'],
+                { windowsVerbatimArguments: true, ignoreReturnCode: true },
             ]);
         });
+        it('warns and carries on if the installer requests a reboot', async () => {
+            exec.exec.mock.mockImplementation(async () => 3010);
+            const installer = new MsiInstaller({
+                name: 'test',
+                version: '1.0.0',
+                urls: { x86: 'https://example.com/x86.msi' },
+            });
+            await installer.install();
+            assert.deepEqual(core.warning.mock.calls.map((c) => c.arguments[0]), [
+                'test installer succeeded but requested a reboot (exit code 3010); continuing without rebooting, but later installers can fail until the runner restarts',
+            ]);
+            assert.equal(core.info.mock.calls.at(-1)?.arguments[0], 'Install complete');
+        });
+        for (const exitCode of [1, 1603, 1641]) {
+            it(`fails if the installer exits with ${exitCode}`, async () => {
+                exec.exec.mock.mockImplementation(async () => exitCode);
+                const installer = new MsiInstaller({
+                    name: 'test',
+                    version: '1.0.0',
+                    urls: { x86: 'https://example.com/x86.msi' },
+                });
+                await assert.rejects(() => installer.install(), { message: `test installer failed with exit code ${exitCode}` });
+                assert.equal(core.info.mock.calls.some((c) => c.arguments[0] === 'Install complete'), false);
+            });
+        }
         it('installs with extra supplied args', async () => {
             const installer = new MsiInstaller({
                 name: 'test',
@@ -224,8 +250,8 @@ describe('MsiInstaller', () => {
             await installer.install();
             assert.deepEqual(exec.exec.mock.calls[0].arguments, [
                 'msiexec',
-                ['/passive', '/i', '"C:\\cache\\installer\\test.msi"', 'REINSTALL="ALL"'],
-                { windowsVerbatimArguments: true },
+                ['/passive', '/norestart', '/i', '"C:\\cache\\installer\\test.msi"', 'REINSTALL="ALL"'],
+                { windowsVerbatimArguments: true, ignoreReturnCode: true },
             ]);
         });
     });
