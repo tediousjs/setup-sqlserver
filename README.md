@@ -217,6 +217,12 @@ reason and installs SQL Server without updates. Update URLs are configured for
 SQL Server 2016 and later, including 2025 (and so the default, `'latest'`);
 older versions skip updates.
 
+Without an update from the action, SQL Server setup doesn't look for updates
+itself, because the action passes `/UPDATEENABLED=0`. To let setup search
+Microsoft Update, or use the update settings in a `/CONFIGURATIONFILE`, set
+`/UPDATEENABLED=1` in `install-arguments`. To install updates from your own
+folder, set `/UPDATESOURCE` to its path.
+
 ### Proxies
 
 When the runner's proxy settings (`HTTPS_PROXY` and `NO_PROXY`) apply to the

@@ -21,6 +21,8 @@ export interface SetupSwitch {
 const REPLACES = new Map<string, string[]>([
     // the different names of the quiet modes
     ...['Q', 'QUIET', 'QS', 'QUIETSIMPLE'].map((name): [string, string[]] => [name, ['Q']]),
+    // setup ignores the source of the updates if the action turns them off
+    ['UPDATESOURCE', ['UPDATESOURCE', 'UPDATEENABLED']],
 ]);
 
 /**

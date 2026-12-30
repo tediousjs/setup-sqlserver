@@ -206,11 +206,12 @@ describe('install', () => {
         await install();
         assert.equal(utils.findInstanceDirArgs.mock.callCount(), 1);
         assert.deepEqual(utils.findInstanceDirArgs.mock.calls[0].arguments, [['SQLTEMPDBFILECOUNT']]);
-        assert.deepEqual(exec.exec.mock.calls[0].arguments[1].slice(-5), [
+        assert.deepEqual(exec.exec.mock.calls[0].arguments[1].slice(-6), [
             '/IACCEPTSQLSERVERLICENSETERMS',
             '/INSTANCEDIR="D:\\Microsoft SQL Server"',
             '/INSTALLSQLDATADIR="D:\\Microsoft SQL Server"',
             '/ENABLERANU=1',
+            '/UPDATEENABLED=0',
             '/SQLTEMPDBFILECOUNT=4',
         ]);
     });
@@ -348,11 +349,33 @@ describe('install', () => {
             assert.equal(core.warning.mock.calls[0].arguments[0], 'Unable to download cumulative updates; installing without updates. Unable to fetch cumulative update page: HTTP 403');
         });
     }
+    const updateSwitches = () => (exec.exec.mock.calls[0].arguments[1] as string[]).filter((arg) => /^\/update/i.test(arg));
+    it('stops setup from searching for updates without install-updates', async () => {
+        await install();
+        assert.deepEqual(updateSwitches(), ['/UPDATEENABLED=0']);
+    });
+    it('stops setup from searching for updates if the download fails', async () => {
+        utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ installUpdates: true }));
+        utils.downloadUpdateInstaller.mock.mockImplementation(async () => {
+            throw new Error('HTTP 403');
+        });
+        await install();
+        assert.deepEqual(updateSwitches(), ['/UPDATEENABLED=0']);
+    });
+    it('passes no update switch to a setup that does not know it', async () => {
+        VERSIONS.set('box', { ...VERSIONS.get('box')!, noUpdateSwitch: true });
+        await install();
+        assert.deepEqual(updateSwitches(), []);
+    });
+    it('lets install-arguments turn the update search on', async () => {
+        utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ installArgs: ['/UpdateEnabled=True'] }));
+        await install();
+        assert.deepEqual(updateSwitches(), ['/UpdateEnabled=True']);
+    });
     it('skips cumulative updates if no update url', async () => {
         utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ version: 'minOs', installUpdates: true }));
         await install();
-        const args = exec.exec.mock.calls[0].arguments[1] as string[];
-        assert.ok(!args.includes('/UPDATEENABLED=1'));
+        assert.deepEqual(updateSwitches(), ['/UPDATEENABLED=0']);
     });
     it('uses cached tool if found', async () => {
         tc.find.mock.mockImplementation((tool: string) => tool === 'sqlserver' ? 'C:\\tool-cache\\sql-server' : '');

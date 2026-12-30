@@ -123,7 +123,8 @@ export default async function install() {
     }
     // Initial checks complete - fetch the installer
     const toolPath = await core.group(`Fetching install media for ${version}`, () => findOrDownloadTool(config));
-    const updateArgs: string[] = [];
+    // without an update from the action, setup would search Microsoft Update itself
+    let updateArgs = config.noUpdateSwitch ? [] : ['/UPDATEENABLED=0'];
     if (installUpdates) {
         if (!config.updateUrl) {
             core.info('Skipping update installation - version not supported');
@@ -138,7 +139,7 @@ export default async function install() {
                 }
             });
             if (updatePath) {
-                updateArgs.push('/UPDATEENABLED=1', `/UpdateSource=${quoteWindowsArgument(dirname(updatePath))}`);
+                updateArgs = ['/UPDATEENABLED=1', `/UpdateSource=${quoteWindowsArgument(dirname(updatePath))}`];
             }
         }
     }

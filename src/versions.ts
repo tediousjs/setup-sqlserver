@@ -7,6 +7,8 @@ interface Config {
     version: string;
     osSupport?: OsSupport;
     installArgs?: string[];
+    /** Set when setup of this version doesn't know the /UPDATEENABLED switch. */
+    noUpdateSwitch?: boolean;
 }
 
 export interface VersionConfig extends Config {
@@ -69,6 +71,7 @@ export const VERSIONS = new Map<string, VersionConfig>(
             },
             version: '2008',
             installArgs: ['/ENABLERANU=1'],
+            noUpdateSwitch: true,
             exeUrl: 'https://download.microsoft.com/download/0/4/B/04BE03CD-EAF3-4797-9D8D-2E08E316C998/SQLEXPRADV_x64_ENU.exe',
         }],
     ],

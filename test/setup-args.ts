@@ -87,8 +87,9 @@ describe('setup-args', () => {
             assert.deepEqual(updateArgs([], updates), updates);
             assert.deepEqual(updateArgs(['/UpdateEnabled=True'], updates), ['/UpdateSource="C:\\cu"', '/UpdateEnabled=True']);
         });
-        it('uses the update source of the user', () => {
-            assert.deepEqual(updateArgs(['/UpdateSource="D:\\mine"'], updates), ['/UPDATEENABLED=1', '/UpdateSource="D:\\mine"']);
+        it('uses the update source of the user, also when the action turns updates off', () => {
+            assert.deepEqual(updateArgs(['/UpdateSource="D:\\mine"'], updates), ['/UpdateSource="D:\\mine"']);
+            assert.deepEqual(updateArgs(['/UpdateSource="D:\\mine"'], ['/UPDATEENABLED=0']), ['/UpdateSource="D:\\mine"']);
         });
     });
 });
