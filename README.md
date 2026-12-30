@@ -144,6 +144,25 @@ doesn't come from a secret still shows in that step header. GitHub also leaves
 out job outputs that contain a masked value, so read the `sa-password` output
 from the step, not from a job output.
 
+## Versioning
+
+The `v4` tag moves to each new 4.x release, so a workflow that uses
+`tediousjs/setup-sqlserver@v4` gets fixes and new features automatically.
+
+To stay on one release, use its full version tag in place of `v4`. Releases
+after 4.1.7 are [immutable][immutable-releases]: GitHub doesn't allow their tags
+to move to another commit. You can check a release with the
+[GitHub CLI](https://cli.github.com/):
+
+```sh
+gh release verify <tag> --repo tediousjs/setup-sqlserver
+```
+
+The tags of 4.1.7 and older releases don't have this protection. To pin one of
+those, use the full commit SHA.
+
+[immutable-releases]: https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases
+
 ## Advanced
 
 ### Cumulative updates
