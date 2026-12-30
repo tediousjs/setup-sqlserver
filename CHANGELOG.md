@@ -1,5 +1,11 @@
 # Changelog
 
+## [4.1.7](https://github.com/tediousjs/setup-sqlserver/compare/v4.1.6...v4.1.7) (2026-12-30)
+
+### Bug Fixes
+
+* don't reuse a cached download from another URL ([dea79e0](https://github.com/tediousjs/setup-sqlserver/commit/dea79e00995716fb8b1a12bc4861189735cc3c8f))
+
 ## [4.1.6](https://github.com/tediousjs/setup-sqlserver/compare/v4.1.5...v4.1.6) (2026-12-30)
 
 ### Bug Fixes
