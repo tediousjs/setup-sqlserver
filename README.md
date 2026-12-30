@@ -157,15 +157,16 @@ reason and installs SQL Server without updates. Update URLs are configured for
 SQL Server 2016 and later, including 2025 (and so the default, `'latest'`);
 older versions skip updates.
 
-#### Proxies
+### Proxies
 
 When the runner's proxy settings (`HTTPS_PROXY` and `NO_PROXY`) apply to the
-download page, the action fetches the page through the proxy. It uses the same
-HTTP client as its downloads, and it writes a message about the proxy to the
-log. Otherwise, the action fetches the page directly with Node's built-in
-`fetch`, because Microsoft has refused many more requests from that HTTP client
-than from `fetch`. If the action can't fetch the page through the proxy, set
-`NO_PROXY` on the setup-sqlserver step to fetch the page directly:
+download page of a cumulative update, the action fetches the page through the
+proxy. It uses the same HTTP client as its downloads, and it writes a message
+about the proxy to the log. Otherwise, the action fetches the page directly with
+Node's built-in `fetch`, because Microsoft has refused many more requests from
+that HTTP client than from `fetch`. If the action can't fetch the page through
+the proxy, set `NO_PROXY` on the setup-sqlserver step to fetch the page
+directly:
 
 ```yaml
 - uses: tediousjs/setup-sqlserver@v4
