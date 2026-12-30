@@ -90,6 +90,7 @@ mock.module('node:timers/promises', { namedExports: { setTimeout: delay } });
 mock.module('../src/crypto.ts', { namedExports: { generateFileHash } });
 
 const utils = await import('../src/utils.ts');
+const { toCacheVersion } = await import('../src/tool-cache.ts');
 
 /**
  * Set environment variables for a suite's tests, and restore them after each one. An undefined value removes the
@@ -509,7 +510,10 @@ describe('utils', () => {
             ]);
             assert.deepEqual(readdir.mock.calls[0].arguments, ['C:\\runner temp\\sqlserver-setup-unique']);
             assert.deepEqual(tc.cacheDir.mock.calls[0].arguments, [
-                'C:\\runner temp\\sqlserver-setup-unique', 'sqlserver', '2022.0.0', undefined,
+                'C:\\runner temp\\sqlserver-setup-unique',
+                'sqlserver',
+                toCacheVersion('2022', ['https://example.com/installer.exe', 'https://example.com/installer.box']),
+                undefined,
             ]);
         });
         it('fails without caching if extraction does not produce setup.exe', async () => {
@@ -566,7 +570,7 @@ describe('utils', () => {
                 version: '2022',
             });
             assert.match(res, /^C:\\tools\\[a-f0-9-]*\\setup\.exe$/);
-            assert.deepEqual(tc.cacheFile.mock.calls[0].arguments.slice(1), ['setup.exe', 'sqlserver', '2022.0.0', undefined]);
+            assert.deepEqual(tc.cacheFile.mock.calls[0].arguments.slice(1), ['setup.exe', 'sqlserver', toCacheVersion('2022', ['https://example.com/installer.exe']), undefined]);
         });
         it('throws if boxUrl', async () => {
             await assert.rejects(() => utils.downloadExeInstaller({
@@ -636,7 +640,10 @@ describe('utils', () => {
             ]);
             assert.deepEqual(readdir.mock.calls[1].arguments, ['C:\\runner temp\\sqlserver-media-unique\\sqlserver-setup-unique']);
             assert.deepEqual(tc.cacheDir.mock.calls[0].arguments, [
-                'C:\\runner temp\\sqlserver-media-unique\\sqlserver-setup-unique', 'sqlserver', '2025.0.0', undefined,
+                'C:\\runner temp\\sqlserver-media-unique\\sqlserver-setup-unique',
+                'sqlserver',
+                toCacheVersion('2025', ['https://example.com/ssei.exe']),
+                undefined,
             ]);
         });
         it('recognizes uppercase executable extensions', async () => {
@@ -888,7 +895,7 @@ describe('utils', () => {
                 updateUrl: 'https://example.com/where-are-updates.html',
             });
             assert.match(res, /^C:\\tools\\[a-f0-9-]*\\sqlupdate\.exe$/);
-            assert.deepEqual(tc.cacheFile.mock.calls[0].arguments.slice(1), ['sqlupdate.exe', 'sqlupdate', '2022.0.0', undefined]);
+            assert.deepEqual(tc.cacheFile.mock.calls[0].arguments.slice(1), ['sqlupdate.exe', 'sqlupdate', toCacheVersion('2022', ['https://example.com/where-are-updates.html']), undefined]);
         });
         it('throws if no update url', async () => {
             await assert.rejects(() => utils.downloadUpdateInstaller({

@@ -39,13 +39,14 @@ export class MsiInstaller extends Installer {
 
     public async install() {
         const arch = this.getArch();
-        let path = findCachedTool(this.name, this.version, arch);
+        const urls = [this.installUrl];
+        let path = findCachedTool(this.name, this.version, urls, arch);
         if (path) {
             core.info(`Found ${this.name} installer in cache @ ${path}`);
         } else {
             core.info(`Download ${this.name} installer from ${this.installUrl}`);
             path = await this.downloadInstaller(this.installUrl, '.msi').then((tmp) => {
-                return cacheToolFile(tmp, `${this.name}.msi`, this.name, this.version, arch);
+                return cacheToolFile(tmp, `${this.name}.msi`, this.name, this.version, urls, arch);
             });
             core.info(`Downloaded ${this.name} installer to cache @ ${path}`);
         }
