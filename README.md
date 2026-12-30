@@ -79,7 +79,8 @@ defined in [action.yml](./action.yml):
     # Version of native client to install. Only 11 is supported.
     native-client-version: ''
 
-    # Version of ODBC to install. Supported versions: 17, 18.
+    # Version of ODBC to install. Supported versions: 17 (installs 17.12.1.1) and 18
+    # (installs 18.7.1.1). A newer build that is already installed stays.
     odbc-version: ''
 
     # The SA user password to use. It must not contain a double quote, which SQL
@@ -236,6 +237,11 @@ logs a warning and carries on without rebooting. With `wait-for-ready` enabled,
 the action then fails if the instance doesn't respond to queries, or if
 `sqlcmd` can't run to check it. After a normal install, the action only warns
 in both cases.
+
+The ODBC and Native Client installers can also ask for a reboot. The action then
+logs a warning and carries on, and it never lets them restart the runner. SQL
+Server setup runs next, and it can fail while a reboot is pending. If it does,
+restart the runner before you run the job again.
 
 ### Disks with large sectors
 
