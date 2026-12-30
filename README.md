@@ -79,7 +79,8 @@ defined in [action.yml](./action.yml):
     # Version of native client to install. Only 11 is supported.
     native-client-version: ''
 
-    # Version of ODBC to install. Supported versions: 17, 18.
+    # Version of ODBC to install. Supported versions: 17 (installs 17.12.1.1) and 18
+    # (installs 18.7.1.1). A newer build that is already installed stays.
     odbc-version: ''
 
     # The SA user password to use. It must not contain a double quote, which SQL
