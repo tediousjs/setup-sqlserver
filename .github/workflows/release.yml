@@ -218,7 +218,7 @@ jobs:
             data-root: 'D:\SQL Server\'
           # a password that needs escaping on the setup command line: a space, characters that cmd.exe would treat
           # specially and a trailing backslash (setup can't pass on a double quote, so the action rejects one); the
-          # check step logs in with it
+          # action's readiness check and the check step log in with it
           - os: windows-2022
             sqlserver: sql-2025
             variant: password
@@ -252,9 +252,16 @@ jobs:
             Write-Host "$($volume.DriveLetter):"
             fsutil fsinfo sectorinfo "$($volume.DriveLetter):"
           }
+      # the action only warns when its readiness check can't log in, and a later step can't read that warning. sqlcmd runs
+      # the script in SQLCMDINI after it logs in, so this one records in the instance that the action's own login worked
+      - name: Prepare to record the readiness login
+        shell: pwsh
+        run: Set-Content -Path "$env:RUNNER_TEMP\readiness-login.sql" -Value 'CREATE TABLE tempdb.dbo.readiness_login (id int)', 'GO'
       - name: Install sql server
         id: install
         uses: ./
+        env:
+          SQLCMDINI: ${{ runner.temp }}\readiness-login.sql
         with:
           sqlserver-version: ${{ matrix.sqlserver }}
           # the fallback is the action's own default, so the other jobs keep using it
@@ -275,6 +282,7 @@ jobs:
           SQLSERVER_VERSION: ${{ matrix.sqlserver }}
           ODBC_VERSION: ${{ matrix.odbc-version || '17' }}
           INSTALL_UPDATES: ${{ matrix.install-updates || 'true' }}
+          WAIT_FOR_READY: ${{ matrix.wait-for-ready || 'true' }}
           DATA_ROOT: ${{ matrix.data-root || '' }}
         run: |
           # handle failures here instead of stopping at the first error, so every check reports
@@ -284,7 +292,7 @@ jobs:
             Write-Host "::error::The instance-name output is '$env:INSTANCE_NAME', expected 'MSSQLSERVER'"
             $failed = $true
           }
-          $query = "SET NOCOUNT ON; SELECT CAST(SERVERPROPERTY('ProductMajorVersion') AS nvarchar(128)), CAST(SERVERPROPERTY('ProductLevel') AS nvarchar(128)), ISNULL(CAST(SERVERPROPERTY('ProductUpdateLevel') AS nvarchar(128)), ''), CAST(SERVERPROPERTY('Collation') AS nvarchar(128)), CAST(SERVERPROPERTY('InstanceDefaultDataPath') AS nvarchar(260))"
+          $query = "SET NOCOUNT ON; SELECT CAST(SERVERPROPERTY('ProductMajorVersion') AS nvarchar(128)), CAST(SERVERPROPERTY('ProductLevel') AS nvarchar(128)), ISNULL(CAST(SERVERPROPERTY('ProductUpdateLevel') AS nvarchar(128)), ''), CAST(SERVERPROPERTY('Collation') AS nvarchar(128)), CAST(SERVERPROPERTY('InstanceDefaultDataPath') AS nvarchar(260)), IIF(OBJECT_ID('tempdb.dbo.readiness_login') IS NULL, 'no', 'yes')"
           $row = $null
           for ($attempt = 1; $attempt -le 12; $attempt++) {
             $output = sqlcmd -S 'tcp:127.0.0.1,1433' -U sa -b -l 5 -h -1 -W -s '|' -Q $query 2>&1
@@ -299,8 +307,12 @@ jobs:
             Write-Host "::error::Could not log in as sa over TCP with the sa-password output"
             exit 1
           }
-          $major, $level, $updateLevel, $collation, $dataPath = "$row".Trim().Split('|')
-          Write-Host "SQL Server major version $major, level $level, update level '$updateLevel', collation $collation, data path $dataPath"
+          $major, $level, $updateLevel, $collation, $dataPath, $readinessLogin = "$row".Trim().Split('|')
+          Write-Host "SQL Server major version $major, level $level, update level '$updateLevel', collation $collation, data path $dataPath, readiness login $readinessLogin"
+          if ($env:WAIT_FOR_READY -eq 'true' -and $readinessLogin -ne 'yes') {
+            Write-Host "::error::wait-for-ready is true, but the readiness check of the action didn't log in"
+            $failed = $true
+          }
           if ($env:DATA_ROOT -and -not $dataPath.StartsWith($env:DATA_ROOT, [StringComparison]::OrdinalIgnoreCase)) {
             Write-Host "::error::SQL Server reports data path $dataPath, expected a path in $env:DATA_ROOT"
             $failed = $true
