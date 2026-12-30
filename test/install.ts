@@ -33,6 +33,7 @@ const utils = {
     downloadBoxInstaller: mock.fn(async () => 'C:\\tmp\\box\\setup.exe'),
     downloadSseiInstaller: mock.fn(async () => 'C:\\tmp\\ssei\\setup.exe'),
     downloadUpdateInstaller: mock.fn(async () => 'C:\\tmp\\exe\\sqlupdate.exe'),
+    findAdministratorsGroup: mock.fn(async () => 'VORDEFINIERT\\Administratoren'),
     findInstanceDirArgs: mock.fn(async () => [] as string[]),
     waitForDatabase: mock.fn(async () => ({ status: 'ready', attempts: 1 })),
     downloadTool: mock.fn(async () => ''),
@@ -74,7 +75,7 @@ function resetAllMocks() {
         installNativeClient, installOdbc,
         utils.gatherInputs, utils.getOsVersion, utils.gatherSummaryFiles, utils.gatherErrorLogs,
         utils.downloadExeInstaller, utils.downloadBoxInstaller,
-        utils.downloadSseiInstaller, utils.downloadUpdateInstaller, utils.findInstanceDirArgs,
+        utils.downloadSseiInstaller, utils.downloadUpdateInstaller, utils.findAdministratorsGroup, utils.findInstanceDirArgs,
         utils.waitForDatabase, utils.downloadTool,
     ];
     for (const fn of fns) {
@@ -180,7 +181,7 @@ describe('install', () => {
                     '/ACTION=Install',
                     '/FEATURES=SQLEngine',
                     '/INSTANCENAME=MSSQLSERVER',
-                    '/SQLSYSADMINACCOUNTS="BUILTIN\\ADMINISTRATORS"',
+                    '/SQLSYSADMINACCOUNTS="VORDEFINIERT\\Administratoren"',
                     '/TCPENABLED=1',
                     '/NPENABLED=0',
                     '/SQLCOLLATION="Latin1_General_100_CS_AS_SC_UTF8"',

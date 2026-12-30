@@ -2,13 +2,14 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { combineArguments, getDefaultArguments, getInstanceName, parseInstallArguments } from '../src/setup-args.ts';
 
-const defaults = getDefaultArguments({ collation: 'Latin1_General_CI_AS', password: 'secret' });
+const defaults = getDefaultArguments({ administrators: 'BUILTIN\\Administrators', collation: 'Latin1_General_CI_AS', password: 'secret' });
 const combine = (lines: string[], extra: string[] = []) => combineArguments([...defaults, ...extra], parseInstallArguments(lines));
 
 describe('setup-args', () => {
     describe('.getDefaultArguments()', () => {
         it('quotes the values', () => {
-            const args = getDefaultArguments({ collation: 'A B', password: 'a "b\\' });
+            const args = getDefaultArguments({ administrators: 'BUILTIN\\Administrateurs', collation: 'A B', password: 'a "b\\' });
+            assert.ok(args.includes('/SQLSYSADMINACCOUNTS="BUILTIN\\Administrateurs"'));
             assert.ok(args.includes('/SQLCOLLATION="A B"'));
             assert.ok(args.includes('/SAPWD="a \\"b\\\\"'));
         });

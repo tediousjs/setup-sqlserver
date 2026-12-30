@@ -725,6 +725,38 @@ async function queryRegistry(key: string): Promise<Map<string, string>> {
 }
 
 /**
+ * Find the name of the Administrators group, which depends on the language that Windows was installed in. Setup needs
+ * the name, so look it up by the security identifier (SID) of the group, which is the same on every Windows.
+ *
+ * See: https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/understand-security-identifiers
+ *
+ * @returns {Promise<string>} The name, eg: "BUILTIN\Administrators", or the English one if the lookup fails
+ */
+export async function findAdministratorsGroup(): Promise<string> {
+    // write UTF-8, because the name can have characters that the default code page doesn't have
+    const script = '[Console]::OutputEncoding = [Text.Encoding]::UTF8; '
+        + "([Security.Principal.SecurityIdentifier]'S-1-5-32-544').Translate([Security.Principal.NTAccount]).Value";
+    let reason: string;
+    try {
+        const { exitCode, stdout, stderr } = await exec.getExecOutput('powershell', ['-NoProfile', '-NonInteractive', '-Command', script], {
+            ignoreReturnCode: true,
+            silent: true,
+        });
+        // this also removes the byte order mark that PowerShell can write
+        const name = stdout.trim();
+        if (exitCode === 0 && /^[^\\\r\n"]+\\[^\\\r\n"]+$/.test(name)) {
+            core.debug(`The Administrators group is ${name}`);
+            return name;
+        }
+        reason = stderr.trim() || `PowerShell exited with code ${exitCode} and printed "${name}"`;
+    } catch (error) {
+        reason = error instanceof Error ? error.message : String(error);
+    }
+    core.info(`Unable to look up the name of the Administrators group, using the English name: ${reason}`);
+    return 'BUILTIN\\Administrators';
+}
+
+/**
  * The largest physical sector size, in bytes, of a volume that SQL Server can use.
  *
  * See: https://learn.microsoft.com/en-us/troubleshoot/sql/database-engine/database-file-operations/troubleshoot-os-4kb-disk-sector-size

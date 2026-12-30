@@ -11,6 +11,7 @@ import {
     downloadExeInstaller,
     downloadSseiInstaller,
     downloadUpdateInstaller,
+    findAdministratorsGroup,
     findInstanceDirArgs,
     gatherErrorLogs,
     gatherInputs,
@@ -148,7 +149,7 @@ export default async function install() {
     const instanceDirArgs = await findInstanceDirArgs(switches.map(({ name }) => name));
     try {
         const setupArgs = combineArguments([
-            ...getDefaultArguments({ collation, password }),
+            ...getDefaultArguments({ administrators: await findAdministratorsGroup(), collation, password }),
             ...instanceDirArgs,
             ...(config.installArgs ?? []),
             ...updateArgs,

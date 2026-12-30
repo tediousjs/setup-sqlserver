@@ -1352,6 +1352,48 @@ describe('utils', () => {
             });
         });
     });
+    describe('.findAdministratorsGroup()', () => {
+        const output = (stdout: string, exitCode = 0, stderr = '') => {
+            exec.getExecOutput.mock.mockImplementation(async () => ({ exitCode, stdout, stderr }));
+        };
+        it('looks the group up by its security identifier', async () => {
+            output('BUILTIN\\Administrators\r\n');
+            assert.equal(await utils.findAdministratorsGroup(), 'BUILTIN\\Administrators');
+            const [tool, args, options] = exec.getExecOutput.mock.calls[0].arguments as unknown as [string, string[], object];
+            assert.equal(tool, 'powershell');
+            assert.deepEqual(args, [
+                '-NoProfile',
+                '-NonInteractive',
+                '-Command',
+                "[Console]::OutputEncoding = [Text.Encoding]::UTF8; ([Security.Principal.SecurityIdentifier]'S-1-5-32-544').Translate([Security.Principal.NTAccount]).Value",
+            ]);
+            assert.deepEqual(options, { ignoreReturnCode: true, silent: true });
+        });
+        for (const [stdout, name] of [
+            ['VORDEFINIERT\\Administratoren\r\n', 'VORDEFINIERT\\Administratoren'],
+            ['\uFEFFBUILTIN\\Администраторы\r\n', 'BUILTIN\\Администраторы'],
+        ]) {
+            it(`returns ${name}`, async () => {
+                output(stdout);
+                assert.equal(await utils.findAdministratorsGroup(), name);
+            });
+        }
+        for (const [description, prepare] of [
+            ['PowerShell fails', () => output('BUILTIN\\Wrong\r\n', 1, 'Exception calling "Translate"')],
+            ['the output is empty', () => output('\r\n')],
+            ['the output is not a group name', () => output('S-1-5-32-544\r\n')],
+            ['the output has more than one line', () => output('WARNING\r\nBUILTIN\\Administrators\r\n')],
+            ['PowerShell cannot run', () => exec.getExecOutput.mock.mockImplementation(async () => {
+                throw new Error('Unable to locate executable file: powershell');
+            })],
+        ] as [string, () => void][]) {
+            it(`uses the English name if ${description}`, async () => {
+                prepare();
+                assert.equal(await utils.findAdministratorsGroup(), 'BUILTIN\\Administrators');
+                assert.ok(core.info.mock.calls.some((c) => String(c.arguments[0]).startsWith('Unable to look up the name of the Administrators group, using the English name: ')));
+            });
+        }
+    });
     describe('.findInstanceDirArgs()', () => {
         const env = { ProgramFiles: process.env.ProgramFiles, RUNNER_TEMP: process.env.RUNNER_TEMP };
         let sectorSizes: Record<string, [number, number] | undefined>;

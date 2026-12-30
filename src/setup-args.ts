@@ -117,6 +117,8 @@ export function getInstanceName(switches: SetupSwitch[]): string {
 }
 
 export interface SetupOptions {
+    /** The name of the Administrators group on this Windows. */
+    administrators: string;
     collation: string;
     password: string;
 }
@@ -127,14 +129,14 @@ export interface SetupOptions {
  * @param {SetupOptions} options
  * @returns {string[]}
  */
-export function getDefaultArguments({ collation, password }: SetupOptions): string[] {
+export function getDefaultArguments({ administrators, collation, password }: SetupOptions): string[] {
     return [
         '/q',
         '/ACTION=Install',
         '/FEATURES=SQLEngine', //,FullText,RS,Tools
         `/INSTANCENAME=${DEFAULT_INSTANCE}`,
         // '/SQLSVCACCOUNT="NT SERVICE\\MSSQLSERVER"',
-        '/SQLSYSADMINACCOUNTS="BUILTIN\\ADMINISTRATORS"',
+        `/SQLSYSADMINACCOUNTS=${quoteWindowsArgument(administrators)}`,
         '/TCPENABLED=1',
         '/NPENABLED=0',
         `/SQLCOLLATION=${quoteWindowsArgument(collation)}`,
