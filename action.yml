@@ -1,6 +1,9 @@
 name: 'Setup SQL Server environment'
 description: 'Setup an SQL Server environment in your GitHub runner.'
 author: 'tediousjs'
+branding:
+  icon: 'database'
+  color: 'red'
 inputs:
   skip-os-check:
     description: 'Skip OS checks that will stop installation attempts preemptively.'
