@@ -2,6 +2,7 @@ import { basename, dirname, join as joinPaths } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import * as core from '@actions/core';
 import * as exec from '@actions/exec';
+import { decodeLogFile } from './log-file.ts';
 import { findCachedTool, getMediaUrls } from './tool-cache.ts';
 import { type VersionConfig, VERSIONS } from './versions.ts';
 import {
@@ -47,18 +48,6 @@ function findOrDownloadUpdates(config: VersionConfig): Promise<string> {
         return Promise.resolve(joinPaths(toolPath, 'sqlupdate.exe'));
     }
     return downloadUpdateInstaller(config);
-}
-
-/**
- * Decode the contents of a log file. Unlike the setup logs, the error logs are written as UTF-16LE, so use the
- * byte order mark to pick the encoding.
- *
- * @param {Buffer} content
- * @returns {string}
- */
-function decodeLogFile(content: Buffer): string {
-    const encoding = content[0] === 0xff && content[1] === 0xfe ? 'utf-16le' : 'utf-8';
-    return new TextDecoder(encoding).decode(content);
 }
 
 /**

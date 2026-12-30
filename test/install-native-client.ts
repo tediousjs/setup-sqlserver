@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 const core = {
     info: mock.fn(),
     debug: mock.fn(),
+    isDebug: mock.fn(() => false),
 };
 const tc = {
     find: mock.fn(),
@@ -24,9 +25,11 @@ const { default: installNativeClient } = await import('../src/install-native-cli
 const { toCacheVersion } = await import('../src/tool-cache.ts');
 
 describe('install-native-client', () => {
+    const runnerTemp = process.env.RUNNER_TEMP;
     let arch: PropertyDescriptor;
     beforeEach(() => {
         arch = Object.getOwnPropertyDescriptor(process, 'arch')!;
+        process.env.RUNNER_TEMP = 'D:\\a\\_temp';
         for (const fn of [core.info, core.debug, tc.find, tc.downloadTool, tc.cacheFile, exec.exec, io.mv]) {
             fn.mock.resetCalls();
         }
@@ -38,6 +41,11 @@ describe('install-native-client', () => {
     });
     afterEach(() => {
         Object.defineProperty(process, 'arch', arch);
+        if (runnerTemp === undefined) {
+            delete process.env.RUNNER_TEMP;
+        } else {
+            process.env.RUNNER_TEMP = runnerTemp;
+        }
     });
     describe('.installNativeClient()', () => {
         it('throws for bad version', async () => {
@@ -58,6 +66,8 @@ describe('install-native-client', () => {
                 [
                     '/passive',
                     '/norestart',
+                    '/l*v',
+                    '"D:\\a\\_temp\\sqlncli-11.log"',
                     '/i',
                     '"C:\\tmp\\sqlncli.msi"',
                     'APPGUID={0CC618CE-F36A-415E-84B4-FB1BFF6967E1}',
@@ -78,6 +88,8 @@ describe('install-native-client', () => {
                 [
                     '/passive',
                     '/norestart',
+                    '/l*v',
+                    '"D:\\a\\_temp\\sqlncli-11.log"',
                     '/i',
                     '"C:\\tmp\\cache\\sqlncli.msi"',
                     'APPGUID={0CC618CE-F36A-415E-84B4-FB1BFF6967E1}',
@@ -97,6 +109,8 @@ describe('install-native-client', () => {
                 [
                     '/passive',
                     '/norestart',
+                    '/l*v',
+                    '"D:\\a\\_temp\\sqlncli-11.log"',
                     '/i',
                     '"C:\\tmp\\cache\\sqlncli.msi"',
                     'APPGUID={0CC618CE-F36A-415E-84B4-FB1BFF6967E1}',

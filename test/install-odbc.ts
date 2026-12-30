@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 const core = {
     info: mock.fn(),
     debug: mock.fn(),
+    isDebug: mock.fn(() => false),
 };
 const tc = {
     find: mock.fn(),
@@ -24,9 +25,11 @@ const { default: installOdbc } = await import('../src/install-odbc.ts');
 const { toCacheVersion } = await import('../src/tool-cache.ts');
 
 describe('install-odbc', () => {
+    const runnerTemp = process.env.RUNNER_TEMP;
     let arch: PropertyDescriptor;
     beforeEach(() => {
         arch = Object.getOwnPropertyDescriptor(process, 'arch')!;
+        process.env.RUNNER_TEMP = 'D:\\a\\_temp';
         for (const fn of [core.info, core.debug, tc.find, tc.downloadTool, tc.cacheFile, exec.exec, io.mv]) {
             fn.mock.resetCalls();
         }
@@ -38,6 +41,11 @@ describe('install-odbc', () => {
     });
     afterEach(() => {
         Object.defineProperty(process, 'arch', arch);
+        if (runnerTemp === undefined) {
+            delete process.env.RUNNER_TEMP;
+        } else {
+            process.env.RUNNER_TEMP = runnerTemp;
+        }
     });
     describe('.installOdbc()', () => {
         it('throws for bad version', async () => {
@@ -57,6 +65,8 @@ describe('install-odbc', () => {
                 [
                     '/passive',
                     '/norestart',
+                    '/l*v',
+                    '"D:\\a\\_temp\\msodbcsql-18.log"',
                     '/i',
                     '"C:\\tmp\\msodbcsql.msi"',
                     'IACCEPTMSODBCSQLLICENSETERMS=YES',
@@ -75,6 +85,8 @@ describe('install-odbc', () => {
                 [
                     '/passive',
                     '/norestart',
+                    '/l*v',
+                    '"D:\\a\\_temp\\msodbcsql-17.log"',
                     '/i',
                     '"C:\\tmp\\cache\\msodbcsql.msi"',
                     'IACCEPTMSODBCSQLLICENSETERMS=YES',
@@ -93,6 +105,8 @@ describe('install-odbc', () => {
                 [
                     '/passive',
                     '/norestart',
+                    '/l*v',
+                    '"D:\\a\\_temp\\msodbcsql-17.log"',
                     '/i',
                     '"C:\\tmp\\cache\\msodbcsql.msi"',
                     'IACCEPTMSODBCSQLLICENSETERMS=YES',
