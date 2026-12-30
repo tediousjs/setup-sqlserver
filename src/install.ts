@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import * as core from '@actions/core';
 import * as exec from '@actions/exec';
 import { decodeLogFile } from './log-file.ts';
+import { getDefaultArguments } from './setup-args.ts';
 import { findCachedTool, getMediaUrls } from './tool-cache.ts';
 import { type VersionConfig, VERSIONS } from './versions.ts';
 import {
@@ -144,21 +145,9 @@ export default async function install() {
     const instanceDirArgs = await findInstanceDirArgs(installArgs);
     try {
         // @todo - make sure that the arguments are unique / don't conflict
-        // the arguments are passed verbatim, so quote the values that the action adds itself; the user's
-        // install-arguments are passed as they are given
+        // the arguments are passed verbatim, and so the user's install-arguments are passed as they are given
         const exitCode = await core.group('Installing SQL Server', () => exec.exec(`"${toolPath}"`, [
-            '/q',
-            '/ACTION=Install',
-            '/FEATURES=SQLEngine', //,FullText,RS,Tools
-            `/INSTANCENAME=${instanceName}`,
-            // '/SQLSVCACCOUNT="NT SERVICE\\MSSQLSERVER"',
-            '/SQLSYSADMINACCOUNTS="BUILTIN\\ADMINISTRATORS"',
-            '/TCPENABLED=1',
-            '/NPENABLED=0',
-            `/SQLCOLLATION=${quoteWindowsArgument(collation)}`,
-            '/SECURITYMODE=SQL',
-            `/SAPWD=${quoteWindowsArgument(password)}`,
-            '/IACCEPTSQLSERVERLICENSETERMS',
+            ...getDefaultArguments({ instanceName, collation, password }),
             ...instanceDirArgs,
             ...(config.installArgs ?? []),
             ...installArgs,
