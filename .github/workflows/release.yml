@@ -318,6 +318,9 @@ jobs:
           if (-not (Test-Path "HKLM:\SOFTWARE\ODBC\ODBCINST.INI\$driver")) {
             Write-Host "::error::$driver is not registered"
             $failed = $true
+          } else {
+            $driverPath = (Get-ItemProperty "HKLM:\SOFTWARE\ODBC\ODBCINST.INI\$driver").Driver
+            Write-Host "$driver version $((Get-Item $driverPath).VersionInfo.ProductVersion)"
           }
           # only warn about the update level: a Microsoft download outage makes the action install without updates,
           # and that shouldn't fail unrelated changes. 2016 is updated with a service pack, the others with a CU.
