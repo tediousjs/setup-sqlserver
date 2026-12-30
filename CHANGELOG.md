@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.1.6](https://github.com/tediousjs/setup-sqlserver/compare/v4.1.5...v4.1.6) (2026-12-30)
+
+### Bug Fixes
+
+* add an icon and colour for the GitHub Marketplace ([57dbd32](https://github.com/tediousjs/setup-sqlserver/commit/57dbd32608adadb0c706daa7d56fe8e2381bf6dc))
+* fetch the cumulative update page through the runner's proxy ([7da2f1b](https://github.com/tediousjs/setup-sqlserver/commit/7da2f1b64952ff4e47ee50aaebc11ffb5cf7b308))
+
 ## [4.1.5](https://github.com/tediousjs/setup-sqlserver/compare/v4.1.4...v4.1.5) (2026-11-21)
 
 ### Bug Fixes
