@@ -21,6 +21,7 @@ mock.module('@actions/io', { namedExports: io });
 mock.module('node:path', { namedExports: { ...win32 }, defaultExport: win32 });
 
 const { default: installNativeClient } = await import('../src/install-native-client.ts');
+const { toCacheVersion } = await import('../src/tool-cache.ts');
 
 describe('install-native-client', () => {
     let arch: PropertyDescriptor;
@@ -48,7 +49,8 @@ describe('install-native-client', () => {
             Object.defineProperty(process, 'arch', { value: 'x64' });
             tc.find.mock.mockImplementation(() => 'C:\\tmp\\');
             await installNativeClient('11');
-            assert.deepEqual(tc.find.mock.calls[0].arguments, ['sqlncli', '11.0.0', 'x64']);
+            const url = 'https://download.microsoft.com/download/B/E/D/BED73AAC-3C8A-43F5-AF4F-EB4FEA6C8F3A/ENU/x64/sqlncli.msi';
+            assert.deepEqual(tc.find.mock.calls[0].arguments, ['sqlncli', toCacheVersion('11', [url]), 'x64']);
             assert.equal(tc.downloadTool.mock.callCount(), 0);
             assert.equal(exec.exec.mock.callCount(), 1);
             assert.deepEqual(exec.exec.mock.calls[0].arguments, [

@@ -22,6 +22,7 @@ mock.module('@actions/exec', { namedExports: exec });
 mock.module('node:path', { namedExports: { ...win32 }, defaultExport: win32 });
 
 const { MsiInstaller } = await import('../../src/installers/index.ts');
+const { toCacheVersion } = await import('../../src/tool-cache.ts');
 
 describe('MsiInstaller', () => {
     beforeEach(() => {
@@ -135,10 +136,23 @@ describe('MsiInstaller', () => {
                     urls: { x86: 'https://example.com/x86.msi', x64: 'https://example.com/x64.msi' },
                 });
                 await installer.install();
-                assert.deepEqual(tc.find.mock.calls[0].arguments, ['test', '18.0.0', installerArch]);
-                assert.deepEqual(tc.cacheFile.mock.calls[0].arguments.slice(1), ['test.msi', 'test', '18.0.0', installerArch]);
+                const cacheVersion = toCacheVersion('18', [`https://example.com/${installerArch}.msi`]);
+                assert.deepEqual(tc.find.mock.calls[0].arguments, ['test', cacheVersion, installerArch]);
+                assert.deepEqual(tc.cacheFile.mock.calls[0].arguments.slice(1), ['test.msi', 'test', cacheVersion, installerArch]);
             });
         }
+        it('uses the URL of the other arch for the cache if it is the only one', async () => {
+            Object.defineProperty(process, 'arch', { value: 'x64' });
+            const installer = new MsiInstaller({
+                name: 'test',
+                version: '18',
+                urls: { x86: 'https://example.com/x86.msi' },
+            });
+            await installer.install();
+            const cacheVersion = toCacheVersion('18', ['https://example.com/x86.msi']);
+            assert.deepEqual(tc.find.mock.calls[0].arguments, ['test', cacheVersion, 'x64']);
+            assert.deepEqual(tc.cacheFile.mock.calls[0].arguments.slice(1), ['test.msi', 'test', cacheVersion, 'x64']);
+        });
         it('returns a cached path if found', async () => {
             tc.find.mock.mockImplementation(() => 'C:\\cache\\test\\x86');
             const installer = new MsiInstaller({

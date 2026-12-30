@@ -49,6 +49,7 @@ mock.module('../src/install-native-client.ts', { defaultExport: installNativeCli
 mock.module('../src/install-odbc.ts', { defaultExport: installOdbc });
 
 const { default: install } = await import('../src/install.ts');
+const { toCacheVersion } = await import('../src/tool-cache.ts');
 
 type Inputs = ReturnType<typeof utils.gatherInputs>;
 
@@ -275,7 +276,7 @@ describe('install', () => {
         utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ version: 'ssei' }));
         tc.find.mock.mockImplementation(() => 'C:\\tool-cache\\sqlserver\\2025');
         await install();
-        assert.deepEqual(tc.find.mock.calls[0].arguments, ['sqlserver', '2025.0.0', undefined]);
+        assert.deepEqual(tc.find.mock.calls[0].arguments, ['sqlserver', toCacheVersion('2025', ['https://example.com/ssei.exe']), undefined]);
         assert.equal(exec.exec.mock.calls[0].arguments[0], '"C:\\tool-cache\\sqlserver\\2025\\setup.exe"');
         assert.equal(utils.downloadSseiInstaller.mock.callCount(), 0);
     });
@@ -300,7 +301,7 @@ describe('install', () => {
         tc.find.mock.mockImplementation((tool: string) => tool === 'sqlupdate' ? 'C:\\tool-cache\\sql-update' : '');
         utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ version: 'exe', installUpdates: true }));
         await install();
-        assert.deepEqual(tc.find.mock.calls[1].arguments, ['sqlupdate', '2019.0.0', undefined]);
+        assert.deepEqual(tc.find.mock.calls[1].arguments, ['sqlupdate', toCacheVersion('2019', ['https://example.com/update.exe']), undefined]);
         assert.equal(utils.downloadUpdateInstaller.mock.callCount(), 0);
         const args = exec.exec.mock.calls[0].arguments[1] as string[];
         assert.ok(args.includes('/UPDATEENABLED=1'));
@@ -329,6 +330,9 @@ describe('install', () => {
     it('uses cached tool if found', async () => {
         tc.find.mock.mockImplementation((tool: string) => tool === 'sqlserver' ? 'C:\\tool-cache\\sql-server' : '');
         await install();
+        assert.deepEqual(tc.find.mock.calls[0].arguments, [
+            'sqlserver', toCacheVersion('2022', ['https://example.com/installer.exe', 'https://example.com/installer.box']), undefined,
+        ]);
         assert.equal(exec.exec.mock.calls[0].arguments[0], '"C:\\tool-cache\\sql-server\\setup.exe"');
     });
     it('errors on os max support', async () => {

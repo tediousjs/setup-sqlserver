@@ -198,6 +198,17 @@ pick up a newer update.
 For SQL Server 2025, the action downloads the installation media using
 Microsoft's SSEI bootstrapper and caches the extracted installer.
 
+The action reuses a cached file only while its own URL for that file stays the
+same. When a new version of the action uses a different URL, it downloads the
+file from there and ignores the old one. The URL for cumulative updates doesn't
+change when Microsoft releases a new update. The name of each cache directory
+contains a hash of the URL, for example `sqlserver/2022.0.0-u1a2b3c4d`.
+
+The action never deletes old directories, so delete them if the runner needs the
+disk space. Directories without a hash, for example `sqlserver/2022.0.0`, are
+from earlier versions of the action. If you delete a directory that the action
+still needs, the next run downloads the file again.
+
 ### Reboot requests
 
 If SQL Server setup succeeds but asks for a reboot (exit code 3010), the action

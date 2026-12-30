@@ -11,7 +11,7 @@ import { getProxyUrl } from '@actions/http-client/lib/proxy';
 import * as io from '@actions/io';
 import * as tc from '@actions/tool-cache';
 import { generateFileHash } from './crypto.ts';
-import { cacheToolDir, cacheToolFile } from './tool-cache.ts';
+import { cacheToolDir, cacheToolFile, getMediaUrls } from './tool-cache.ts';
 import type { VersionConfig } from './versions.ts';
 import { quoteWindowsArgument } from './windows-args.ts';
 
@@ -225,7 +225,7 @@ export async function downloadBoxInstaller(config: VersionConfig): Promise<strin
         core.debug(`Got setup file (exe) with hash SHA256=${hashes[0].toString('base64')}`);
         core.debug(`Got setup file (box) with hash SHA256=${hashes[1].toString('base64')}`);
     }
-    return extractAndCacheInstaller(exePath, config.version);
+    return extractAndCacheInstaller(exePath, config);
 }
 
 /**
@@ -233,10 +233,10 @@ export async function downloadBoxInstaller(config: VersionConfig): Promise<strin
  * directory and add the extracted files to the tool cache.
  *
  * @param {string} exePath
- * @param {string} version
+ * @param {VersionConfig} config
  * @returns {Promise<string>} The path to the cached setup.exe
  */
-async function extractAndCacheInstaller(exePath: string, version: string): Promise<string> {
+async function extractAndCacheInstaller(exePath: string, config: VersionConfig): Promise<string> {
     const workDir = dirname(exePath);
     const setupDir = await mkdtemp(joinPaths(workDir, 'sqlserver-setup-'));
     core.info('Extracting installer');
@@ -250,10 +250,10 @@ async function extractAndCacheInstaller(exePath: string, version: string): Promi
     // don't cache an extraction that produced no setup.exe
     const extracted = await readdir(setupDir);
     if (!extracted.some((file) => file.toLowerCase() === 'setup.exe')) {
-        throw new Error(`Extracting the SQL Server ${version} installer did not produce setup.exe in ${setupDir} (found: ${extracted.join(', ') || 'no files'})`);
+        throw new Error(`Extracting the SQL Server ${config.version} installer did not produce setup.exe in ${setupDir} (found: ${extracted.join(', ') || 'no files'})`);
     }
     core.info('Adding to the cache');
-    const toolPath = await cacheToolDir(setupDir, 'sqlserver', version);
+    const toolPath = await cacheToolDir(setupDir, 'sqlserver', config.version, getMediaUrls(config));
     core.debug(`Cached @ ${toolPath}`);
     return joinPaths(toolPath, 'setup.exe');
 }
@@ -296,7 +296,7 @@ export async function downloadSseiInstaller(config: VersionConfig): Promise<stri
     if (exeFiles.length > 1) {
         throw new Error(`SSEI bootstrapper produced multiple installer exes: ${exeFiles.join(', ')}`);
     }
-    return extractAndCacheInstaller(joinPaths(mediaDir, exeFiles[0]), config.version);
+    return extractAndCacheInstaller(joinPaths(mediaDir, exeFiles[0]), config);
 }
 
 /**
@@ -318,7 +318,7 @@ export async function downloadExeInstaller(config: VersionConfig): Promise<strin
         core.debug(`Got setup file (exe) with hash SHA256=${hash.toString('base64')}`);
     }
     core.info('Adding to the cache');
-    const toolPath = await cacheToolFile(exePath, 'setup.exe', 'sqlserver', config.version);
+    const toolPath = await cacheToolFile(exePath, 'setup.exe', 'sqlserver', config.version, getMediaUrls(config));
     core.debug(`Cached @ ${toolPath}`);
     return joinPaths(toolPath, 'setup.exe');
 }
@@ -565,7 +565,8 @@ export async function downloadUpdateInstaller(config: VersionConfig): Promise<st
         core.debug(`Got update file with hash SHA256=${hash.toString('base64')}`);
     }
     core.info('Adding to the cache');
-    const toolPath = await cacheToolFile(updatePath, 'sqlupdate.exe', 'sqlupdate', config.version);
+    // use the URL in the config, not the download link: the lookup doesn't know the link without the update page
+    const toolPath = await cacheToolFile(updatePath, 'sqlupdate.exe', 'sqlupdate', config.version, [config.updateUrl]);
     core.debug(`Cached @ ${toolPath}`);
     return joinPaths(toolPath, 'sqlupdate.exe');
 }

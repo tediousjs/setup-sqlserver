@@ -2,7 +2,7 @@ import { basename, dirname, join as joinPaths } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import * as core from '@actions/core';
 import * as exec from '@actions/exec';
-import { findCachedTool } from './tool-cache.ts';
+import { findCachedTool, getMediaUrls } from './tool-cache.ts';
 import { type VersionConfig, VERSIONS } from './versions.ts';
 import {
     downloadBoxInstaller,
@@ -27,7 +27,7 @@ import installOdbc from './install-odbc.ts';
  * @returns {string} The path to the installer
  */
 function findOrDownloadTool(config: VersionConfig): Promise<string> {
-    const toolPath = findCachedTool('sqlserver', config.version);
+    const toolPath = findCachedTool('sqlserver', config.version, getMediaUrls(config));
     if (toolPath) {
         core.info(`Found in cache @ ${toolPath}`);
         return Promise.resolve(joinPaths(toolPath, 'setup.exe'));
@@ -40,7 +40,8 @@ function findOrDownloadTool(config: VersionConfig): Promise<string> {
 }
 
 function findOrDownloadUpdates(config: VersionConfig): Promise<string> {
-    const toolPath = findCachedTool('sqlupdate', config.version);
+    // the URL is the same for every update of a SQL Server version, so the first update that is cached is reused
+    const toolPath = findCachedTool('sqlupdate', config.version, [config.updateUrl!]);
     if (toolPath) {
         core.info(`Found in cache @ ${toolPath}`);
         return Promise.resolve(joinPaths(toolPath, 'sqlupdate.exe'));

@@ -21,6 +21,7 @@ mock.module('@actions/io', { namedExports: io });
 mock.module('node:path', { namedExports: { ...win32 }, defaultExport: win32 });
 
 const { default: installOdbc } = await import('../src/install-odbc.ts');
+const { toCacheVersion } = await import('../src/tool-cache.ts');
 
 describe('install-odbc', () => {
     let arch: PropertyDescriptor;
@@ -48,7 +49,7 @@ describe('install-odbc', () => {
             Object.defineProperty(process, 'arch', { value: 'x64' });
             tc.find.mock.mockImplementation(() => 'C:\\tmp\\');
             await installOdbc('18');
-            assert.deepEqual(tc.find.mock.calls[0].arguments, ['msodbcsql', '18.0.0', 'x64']);
+            assert.deepEqual(tc.find.mock.calls[0].arguments, ['msodbcsql', toCacheVersion('18', ['https://go.microsoft.com/fwlink/?linkid=2242886']), 'x64']);
             assert.equal(tc.downloadTool.mock.callCount(), 0);
             assert.equal(exec.exec.mock.callCount(), 1);
             assert.deepEqual(exec.exec.mock.calls[0].arguments, [
