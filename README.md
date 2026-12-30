@@ -1,10 +1,66 @@
 # Setup SQL Server Action
 
-This action installs a version of SQL Server on Windows based GitHub Action Runners.
+This action installs SQL Server on Windows based GitHub Actions runners, so your
+workflow can test against a real SQL Server instance. It can also install the
+latest cumulative update, the ODBC driver and the SQL Server Native Client.
 
-## Usage
+The action only runs on Windows runners.
 
-See [action.yml](./action.yml):
+## Quick start
+
+This workflow installs the latest supported version of SQL Server and runs a
+query:
+
+```yaml
+name: Test
+
+on: push
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - name: Install SQL Server
+        id: sqlserver
+        uses: tediousjs/setup-sqlserver@v4
+
+      - name: Query SQL Server
+        env:
+          SQLCMDPASSWORD: ${{ steps.sqlserver.outputs.sa-password }}
+        run: sqlcmd -S localhost -U sa -b -Q "SELECT @@VERSION"
+```
+
+Later steps in the job can connect to `localhost` on port 1433 as `sa`, with the
+password from the `sa-password` output. The [default password](#sa-password) is
+public, so set your own on a runner that other machines can reach.
+
+## Supported versions
+
+Set `sqlserver-version` to choose the version. The default, `'latest'`, selects
+2025. A `sql-` prefix also works, for example `'sql-2022'`.
+
+| Version | Edition | Runner OS | Cumulative updates |
+| --- | --- | --- | --- |
+| `2025` | Standard Developer | Any (tested on Windows Server 2022 and 2025) | Yes |
+| `2022`, `2019`, `2017`, `2016` | Developer | Any (tested on Windows Server 2022 and 2025) | Yes |
+| `2014`, `2012`, `2008` | Express with Advanced Services | Windows Server 2019 or older | No |
+
+GitHub-hosted runners no longer offer Windows Server 2019. To attempt 2014, 2012
+or 2008 on a newer runner, set `skip-os-check: true`.
+
+```yaml
+- name: Install SQL Server 2022
+  uses: tediousjs/setup-sqlserver@v4
+  with:
+    sqlserver-version: '2022'
+    install-updates: true
+```
+
+## Inputs
+
+All inputs are optional. This example shows each one with its default value, as
+defined in [action.yml](./action.yml):
+
 <!-- start usage -->
 ```yaml
 - uses: tediousjs/setup-sqlserver@v4
@@ -55,7 +111,7 @@ See [action.yml](./action.yml):
 ```
 <!-- end usage -->
 
-### Outputs
+## Outputs
 
 <!-- start outputs -->
 | Output | Description |
@@ -64,7 +120,7 @@ See [action.yml](./action.yml):
 | `instance-name` | The instance name for the SQL Server. |
 <!-- end outputs -->
 
-### SA password
+## SA password
 
 The default `sa-password`, `yourStrong(!)Password`, is public. The action
 installs SQL Server with TCP/IP enabled (`/TCPENABLED=1`) and with SQL Server
@@ -88,19 +144,7 @@ doesn't come from a secret still shows in that step header. GitHub also leaves
 out job outputs that contain a masked value, so read the `sa-password` output
 from the step, not from a job output.
 
-### SQL Server 2025
-
-Set `sqlserver-version` to `'2025'` (or `'sql-2025'`) to install SQL Server
-2025 Standard Developer edition. The default, `'latest'`, also selects 2025.
-The action downloads the installation media using Microsoft's SSEI bootstrapper
-and caches the extracted installer for subsequent runs (see [Caching](#caching)).
-
-```yaml
-- name: Install SQL Server 2025
-  uses: tediousjs/setup-sqlserver@v4
-  with:
-    sqlserver-version: '2025'
-```
+## Advanced
 
 ### Cumulative updates
 
@@ -119,9 +163,12 @@ Downloaded SQL Server installers, cumulative updates, and ODBC and Native
 Client installers are stored in the runner's tool cache and reused by later
 runs on the same runner for the same version. GitHub-hosted runners start every
 job with a fresh tool cache, so this mainly benefits self-hosted runners whose
-tool cache persists between jobs. A cached cumulative update is reused until it is removed, so
-delete the `sqlupdate` directory from the runner's tool cache to pick up a
-newer update.
+tool cache persists between jobs. A cached cumulative update is reused until it
+is removed, so delete the `sqlupdate` directory from the runner's tool cache to
+pick up a newer update.
+
+For SQL Server 2025, the action downloads the installation media using
+Microsoft's SSEI bootstrapper and caches the extracted installer.
 
 ### Reboot requests
 
@@ -150,11 +197,6 @@ To choose the directories yourself, set `/INSTANCEDIR` and `/INSTALLSQLDATADIR`
 in `install-arguments`. If either one is set, the action doesn't change the
 directories. Both must be on a volume with sectors of 4 KB or less.
 
-### Basic usage
+## License
 
-```yml
-- name: Install SQL Server
-  uses: tediousjs/setup-sqlserver@v4
-  with:
-    sqlserver-version: sql-latest
-```
+[MIT](./LICENSE.md)
