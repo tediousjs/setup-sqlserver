@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.1.8](https://github.com/tediousjs/setup-sqlserver/compare/v4.1.7...v4.1.8) (2026-12-30)
+
+### Bug Fixes
+
+* don't fail or restart when a driver installer asks for a reboot ([c8cafa2](https://github.com/tediousjs/setup-sqlserver/commit/c8cafa2923ce03967a574e1fc4c5ba079a3afaac))
+* install the current ODBC driver builds ([2d3e642](https://github.com/tediousjs/setup-sqlserver/commit/2d3e6422c8f956ca1c156913c17f0c5c0a6b2e0c))
+* print the log when a driver installer fails ([5f1c40d](https://github.com/tediousjs/setup-sqlserver/commit/5f1c40d22e911395009e7bb2752efea4a6cc5b13))
+
 ## [4.1.7](https://github.com/tediousjs/setup-sqlserver/compare/v4.1.6...v4.1.7) (2026-12-30)
 
 ### Bug Fixes
