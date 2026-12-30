@@ -1,5 +1,11 @@
 # Changelog
 
+## [4.1.9](https://github.com/tediousjs/setup-sqlserver/compare/v4.1.8...v4.1.9) (2026-12-30)
+
+### Bug Fixes
+
+* log in with every SA password in the readiness check ([30d1a69](https://github.com/tediousjs/setup-sqlserver/commit/30d1a695c63f899c01770cd93adb6a78755b00bd))
+
 ## [4.1.8](https://github.com/tediousjs/setup-sqlserver/compare/v4.1.7...v4.1.8) (2026-12-30)
 
 ### Bug Fixes
