@@ -4,6 +4,10 @@
 # This script is used to force publish a minimal version
 # of the "major" release tag (eg: v1) which allows consumers
 # of the action to use `tediousjs/setup-sqlserver@v1`
+#
+# Never create a GitHub release for a major tag. Releases in
+# this repository are immutable, so the release would lock the
+# tag and this script could no longer move it.
 ##
 
 # Stop at the first failure, so a broken package can never replace the tree
