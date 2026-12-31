@@ -45,6 +45,10 @@ describe('versions', () => {
                 assert.deepEqual(versions.VERSIONS.get(version)?.installArgs, ['/ENABLERANU=1']);
             });
         }
+        it('knows that only setup of 2008 has no update switch', () => {
+            const versionsWithout = [...versions.VERSIONS].filter(([, config]) => config.noUpdateSwitch).map(([version]) => version);
+            assert.deepEqual(versionsWithout, ['2008']);
+        });
         for (const version of ['2025', '2022', '2019', '2017', '2016']) {
             it(`passes no extra arguments to setup for ${version}`, () => {
                 assert.ok(versions.VERSIONS.has(version));

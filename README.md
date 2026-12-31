@@ -93,7 +93,9 @@ defined in [action.yml](./action.yml):
     db-collation: 'SQL_Latin1_General_CP1_CI_AS'
 
     # Any custom install arguments you wish to use. These must be in the format of
-    # "/ARG=VAL".
+    # "/ARG=VAL". An argument replaces the one that the action sets with the same
+    # name, for example "/FEATURES=SQLEngine,FullText". Set the SA password with
+    # sa-password, not with /SAPWD.
     install-arguments: ''
 
     # Wait for the database to respond successfully to queries before completing the
@@ -166,6 +168,44 @@ those, use the full commit SHA.
 
 ## Advanced
 
+### Install arguments
+
+Use `install-arguments` to pass more arguments to SQL Server setup. For the full
+list, see [Install SQL Server from the command prompt](https://learn.microsoft.com/en-us/sql/database-engine/install-windows/install-sql-server-from-the-command-prompt).
+An argument replaces the one that the action sets with the same name. For
+example, this installs full-text search with the database engine:
+
+```yaml
+- uses: tediousjs/setup-sqlserver@v4
+  with:
+    install-arguments: |
+      /FEATURES=SQLEngine,FullText
+```
+
+The action sets, among others, `/FEATURES=SQLEngine`,
+`/INSTANCENAME=MSSQLSERVER`, and `/SQLSYSADMINACCOUNTS` with the Administrators
+group. A new value replaces the whole old value, so keep `SQLEngine` in
+`/FEATURES`. The arguments of the action also override the settings in a
+`/CONFIGURATIONFILE`.
+
+Setup gets each argument exactly as you write it, so put a value that contains
+spaces in double quotes. The action doesn't accept `/SAPWD` here. Use the
+`sa-password` input, which the action also masks in the log.
+
+To install a named instance, set `/INSTANCENAME`. The `instance-name` output and
+the readiness check then use that name. A named instance listens on a TCP port
+that SQL Server chooses. To connect to it by name over
+TCP, for example as `localhost\SQL2022`, also start the SQL Server Browser
+service:
+
+```yaml
+- uses: tediousjs/setup-sqlserver@v4
+  with:
+    install-arguments: |
+      /INSTANCENAME=SQL2022
+      /BROWSERSVCSTARTUPTYPE=Automatic
+```
+
 ### Cumulative updates
 
 When `install-updates: true` is set for a version with a configured update URL,
@@ -176,6 +216,12 @@ If the update still can't be downloaded, the action logs a warning with the
 reason and installs SQL Server without updates. Update URLs are configured for
 SQL Server 2016 and later, including 2025 (and so the default, `'latest'`);
 older versions skip updates.
+
+Without an update from the action, SQL Server setup doesn't look for updates
+itself, because the action passes `/UPDATEENABLED=0`. To let setup search
+Microsoft Update, or use the update settings in a `/CONFIGURATIONFILE`, set
+`/UPDATEENABLED=1` in `install-arguments`. To install updates from your own
+folder, set `/UPDATESOURCE` to its path.
 
 ### Proxies
 
@@ -253,7 +299,7 @@ setup, the action reads the sector size of the Program Files volume with
 temporary directory (D: on GitHub-hosted runners) reports 4 KB or less, the
 action installs the instance in `D:\Microsoft SQL Server` and logs a warning.
 The system databases, user databases, logs and backups then go to
-`D:\Microsoft SQL Server\MSSQLnn.MSSQLSERVER\MSSQL\`, so use
+`D:\Microsoft SQL Server\MSSQLnn.<instance name>\MSSQL\`, so use
 `SERVERPROPERTY('InstanceDefaultDataPath')` rather than a fixed path to find
 them. If no such volume exists, the action logs a warning and runs setup with
 the default directories.

@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import * as core from '@actions/core';
 import * as exec from '@actions/exec';
 import { decodeLogFile } from './log-file.ts';
+import { combineArguments, getDefaultArguments, getInstanceName, parseInstallArguments } from './setup-args.ts';
 import { findCachedTool, getMediaUrls } from './tool-cache.ts';
 import { type VersionConfig, VERSIONS } from './versions.ts';
 import {
@@ -10,6 +11,7 @@ import {
     downloadExeInstaller,
     downloadSseiInstaller,
     downloadUpdateInstaller,
+    findAdministratorsGroup,
     findInstanceDirArgs,
     gatherErrorLogs,
     gatherInputs,
@@ -80,6 +82,7 @@ export default async function install() {
         odbcVersion,
         installUpdates,
     } = gatherInputs();
+    const switches = parseInstallArguments(installArgs);
     // we only support windows for now. But allow crazy people to skip this check if they like...
     if (!skipOsCheck && core.platform.platform !== 'win32') {
         throw new Error(`setup-sqlserver only supports Windows runners, got: ${core.platform.platform}`);
@@ -121,6 +124,8 @@ export default async function install() {
     }
     // Initial checks complete - fetch the installer
     const toolPath = await core.group(`Fetching install media for ${version}`, () => findOrDownloadTool(config));
+    // without an update from the action, setup would search Microsoft Update itself
+    let updateArgs = config.noUpdateSwitch ? [] : ['/UPDATEENABLED=0'];
     if (installUpdates) {
         if (!config.updateUrl) {
             core.info('Skipping update installation - version not supported');
@@ -135,34 +140,21 @@ export default async function install() {
                 }
             });
             if (updatePath) {
-                installArgs.push('/UPDATEENABLED=1', `/UpdateSource=${quoteWindowsArgument(dirname(updatePath))}`);
+                updateArgs = ['/UPDATEENABLED=1', `/UpdateSource=${quoteWindowsArgument(dirname(updatePath))}`];
             }
         }
     }
-    const instanceName = 'MSSQLSERVER';
+    const instanceName = getInstanceName(switches);
     // move the instance off the default volume if SQL Server can't use it
-    const instanceDirArgs = await findInstanceDirArgs(installArgs);
+    const instanceDirArgs = await findInstanceDirArgs(switches.map(({ name }) => name));
     try {
-        // @todo - make sure that the arguments are unique / don't conflict
-        // the arguments are passed verbatim, so quote the values that the action adds itself; the user's
-        // install-arguments are passed as they are given
-        const exitCode = await core.group('Installing SQL Server', () => exec.exec(`"${toolPath}"`, [
-            '/q',
-            '/ACTION=Install',
-            '/FEATURES=SQLEngine', //,FullText,RS,Tools
-            `/INSTANCENAME=${instanceName}`,
-            // '/SQLSVCACCOUNT="NT SERVICE\\MSSQLSERVER"',
-            '/SQLSYSADMINACCOUNTS="BUILTIN\\ADMINISTRATORS"',
-            '/TCPENABLED=1',
-            '/NPENABLED=0',
-            `/SQLCOLLATION=${quoteWindowsArgument(collation)}`,
-            '/SECURITYMODE=SQL',
-            `/SAPWD=${quoteWindowsArgument(password)}`,
-            '/IACCEPTSQLSERVERLICENSETERMS',
+        const setupArgs = combineArguments([
+            ...getDefaultArguments({ administrators: await findAdministratorsGroup(), collation, password }),
             ...instanceDirArgs,
             ...(config.installArgs ?? []),
-            ...installArgs,
-        ], {
+            ...updateArgs,
+        ], switches);
+        const exitCode = await core.group('Installing SQL Server', () => exec.exec(`"${toolPath}"`, setupArgs, {
             windowsVerbatimArguments: true,
             ignoreReturnCode: true,
         }));
@@ -178,7 +170,7 @@ export default async function install() {
         core.setOutput('sa-password', password);
         core.setOutput('instance-name', instanceName);
         if (wait) {
-            const readiness = await core.group('Waiting for database', () => waitForDatabase(password));
+            const readiness = await core.group('Waiting for database', () => waitForDatabase(password, instanceName));
             if (readiness.status === 'unavailable') {
                 if (rebootRequired) {
                     throw new Error(`Unable to check that the database is ready after setup requested a reboot (exit code 3010) that could not be performed, because sqlcmd could not run: ${readiness.reason}`);

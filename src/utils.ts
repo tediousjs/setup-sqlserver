@@ -11,6 +11,7 @@ import { getProxyUrl } from '@actions/http-client/lib/proxy';
 import * as io from '@actions/io';
 import * as tc from '@actions/tool-cache';
 import { generateFileHash } from './crypto.ts';
+import { DEFAULT_INSTANCE } from './setup-args.ts';
 import { cacheToolDir, cacheToolFile, getMediaUrls } from './tool-cache.ts';
 import type { VersionConfig } from './versions.ts';
 import { quoteWindowsArgument } from './windows-args.ts';
@@ -151,19 +152,20 @@ const READINESS_ATTEMPTS = 6;
  * rejecting.
  *
  * @param {string} password
+ * @param {string} instanceName
  * @returns {Promise<DatabaseReadiness>}
  */
-export async function waitForDatabase(password: string): Promise<DatabaseReadiness> {
+export async function waitForDatabase(password: string, instanceName: string): Promise<DatabaseReadiness> {
     try {
         let attempts = 1;
-        let res = await queryDatabase(password);
+        let res = await queryDatabase(password, instanceName);
         while (res !== 0 && attempts < READINESS_ATTEMPTS) {
             const waitTime = 2 ** (attempts - 1);
             core.debug(`Database not ready, waiting ${waitTime} second${waitTime === 1 ? '' : 's'}`);
             await delay(waitTime * 1000);
             attempts++;
             core.debug(`Checking database, attempt ${attempts} of ${READINESS_ATTEMPTS}`);
-            res = await queryDatabase(password);
+            res = await queryDatabase(password, instanceName);
         }
         if (res !== 0) {
             return { status: 'not-ready', attempts };
@@ -183,12 +185,14 @@ export async function waitForDatabase(password: string): Promise<DatabaseReadine
  * backslash, it keeps the second backslash that the Windows quoting rules add.
  *
  * @param {string} password
+ * @param {string} instanceName
  * @returns {Promise<number>} The sqlcmd exit code
  */
-function queryDatabase(password: string) {
+function queryDatabase(password: string, instanceName: string) {
     return exec.exec('sqlcmd', [
         '-S',
-        '(local)',
+        // the default instance has no name in a connection
+        instanceName.toUpperCase() === DEFAULT_INSTANCE ? '(local)' : `(local)\\${instanceName}`,
         '-U',
         'sa',
         '-l',
@@ -681,7 +685,8 @@ export async function gatherErrorLogs(instanceName: string): Promise<string[]> {
  */
 async function findErrorLogPath(instanceName: string): Promise<string | undefined> {
     const instanceIds = await queryRegistry('HKLM\\SOFTWARE\\Microsoft\\Microsoft SQL Server\\Instance Names\\SQL');
-    const instanceId = instanceIds.get(instanceName);
+    // instance names aren't case-sensitive
+    const [, instanceId] = [...instanceIds].find(([name]) => name.toUpperCase() === instanceName.toUpperCase()) ?? [];
     if (!instanceId) {
         return undefined;
     }
@@ -717,6 +722,38 @@ async function queryRegistry(key: string): Promise<Map<string, string>> {
         }
     }
     return values;
+}
+
+/**
+ * Find the name of the Administrators group, which depends on the language that Windows was installed in. Setup needs
+ * the name, so look it up by the security identifier (SID) of the group, which is the same on every Windows.
+ *
+ * See: https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/understand-security-identifiers
+ *
+ * @returns {Promise<string>} The name, eg: "BUILTIN\Administrators", or the English one if the lookup fails
+ */
+export async function findAdministratorsGroup(): Promise<string> {
+    // write UTF-8, because the name can have characters that the default code page doesn't have
+    const script = '[Console]::OutputEncoding = [Text.Encoding]::UTF8; '
+        + "([Security.Principal.SecurityIdentifier]'S-1-5-32-544').Translate([Security.Principal.NTAccount]).Value";
+    let reason: string;
+    try {
+        const { exitCode, stdout, stderr } = await exec.getExecOutput('powershell', ['-NoProfile', '-NonInteractive', '-Command', script], {
+            ignoreReturnCode: true,
+            silent: true,
+        });
+        // this also removes the byte order mark that PowerShell can write
+        const name = stdout.trim();
+        if (exitCode === 0 && /^[^\\\r\n"]+\\[^\\\r\n"]+$/.test(name)) {
+            core.debug(`The Administrators group is ${name}`);
+            return name;
+        }
+        reason = stderr.trim() || `PowerShell exited with code ${exitCode} and printed "${name}"`;
+    } catch (error) {
+        reason = error instanceof Error ? error.message : String(error);
+    }
+    core.info(`Unable to look up the name of the Administrators group, using the English name: ${reason}`);
+    return 'BUILTIN\\Administrators';
 }
 
 /**
@@ -771,12 +808,12 @@ async function getPhysicalSectorSize(drive: string): Promise<number | undefined>
  * the instance on the volume of the runner's temporary directory. Both directories must move: the data directory
  * holds the system databases, and the instance directory holds the resource database.
  *
- * @param {string[]} installArgs The setup arguments from the install-arguments input
+ * @param {string[]} switchNames The names of the switches in the install-arguments input, in upper case
  * @returns {Promise<string[]>} The setup arguments to add, empty if none are needed
  */
-export async function findInstanceDirArgs(installArgs: string[]): Promise<string[]> {
+export async function findInstanceDirArgs(switchNames: string[]): Promise<string[]> {
     // the user has chosen where the instance goes
-    if (installArgs.some((arg) => /^[/-](INSTANCEDIR|INSTALLSQLDATADIR)=/i.test(arg))) {
+    if (switchNames.includes('INSTANCEDIR') || switchNames.includes('INSTALLSQLDATADIR')) {
         return [];
     }
     // setup installs the instance in the Program Files directory by default

@@ -399,7 +399,7 @@ describe('utils', () => {
     });
     describe('.waitForDatabase()', () => {
         it('is ready when the first login succeeds', async () => {
-            const res = await utils.waitForDatabase('password');
+            const res = await utils.waitForDatabase('password', 'MSSQLSERVER');
             assert.deepEqual(res, { status: 'ready', attempts: 1 });
             assert.equal(exec.exec.mock.callCount(), 1);
             assert.equal(delay.mock.callCount(), 0);
@@ -408,7 +408,7 @@ describe('utils', () => {
         describe('with another variable and another password in the environment', () => {
             useEnv(() => ({ SETUP_SQLSERVER_TEST: 'kept', SQLCMDPASSWORD: 'other password' }));
             it('passes a login timeout on the command line and the password in the environment', async () => {
-                await utils.waitForDatabase('Ab1 cd\\');
+                await utils.waitForDatabase('Ab1 cd\\', 'MSSQLSERVER');
                 assert.equal(exec.exec.mock.callCount(), 1);
                 const call = exec.exec.mock.calls[0];
                 assert.equal(call.arguments[0], 'sqlcmd');
@@ -419,10 +419,23 @@ describe('utils', () => {
                 assert.equal(process.env.SQLCMDPASSWORD, 'other password');
             });
         });
+        for (const [instanceName, server] of [
+            ['MSSQLSERVER', '(local)'],
+            ['mssqlserver', '(local)'],
+            ['SQL2022', '(local)\\SQL2022'],
+        ]) {
+            it(`logs in to the instance ${instanceName}`, async () => {
+                let call = 0;
+                exec.exec.mock.mockImplementation(async () => (++call > 1 ? 0 : 1));
+                await utils.waitForDatabase('password', instanceName);
+                const servers = exec.exec.mock.calls.map((c) => c.arguments[1] as string[]).map((args) => args[args.indexOf('-S') + 1]);
+                assert.deepEqual(servers, [server, server]);
+            });
+        }
         it('retries with an exponential backoff until the database is ready', async () => {
             let call = 0;
             exec.exec.mock.mockImplementation(async () => (++call >= 3 ? 0 : 1));
-            const res = await utils.waitForDatabase('password');
+            const res = await utils.waitForDatabase('password', 'MSSQLSERVER');
             assert.deepEqual(res, { status: 'ready', attempts: 3 });
             assert.equal(exec.exec.mock.callCount(), 3);
             assert.deepEqual(delay.mock.calls.map((c) => c.arguments[0]), [1000, 2000]);
@@ -431,14 +444,14 @@ describe('utils', () => {
         it('is ready when the last attempt succeeds', async () => {
             let call = 0;
             exec.exec.mock.mockImplementation(async () => (++call >= 6 ? 0 : 1));
-            const res = await utils.waitForDatabase('password');
+            const res = await utils.waitForDatabase('password', 'MSSQLSERVER');
             assert.deepEqual(res, { status: 'ready', attempts: 6 });
             assert.deepEqual(delay.mock.calls.map((c) => c.arguments[0]), [1000, 2000, 4000, 8000, 16000]);
             assert.deepEqual(core.info.mock.calls.map((c) => c.arguments[0]), ['Database ready after 6 attempts']);
         });
         it('gives up after 6 attempts', async () => {
             exec.exec.mock.mockImplementation(async () => 1);
-            const res = await utils.waitForDatabase('password');
+            const res = await utils.waitForDatabase('password', 'MSSQLSERVER');
             assert.deepEqual(res, { status: 'not-ready', attempts: 6 });
             assert.equal(exec.exec.mock.callCount(), 6);
             assert.deepEqual(delay.mock.calls.map((c) => c.arguments[0]), [1000, 2000, 4000, 8000, 16000]);
@@ -458,7 +471,7 @@ describe('utils', () => {
         });
         it('matches the wait-for-ready description', async () => {
             exec.exec.mock.mockImplementation(async () => 1);
-            const res = await utils.waitForDatabase('password');
+            const res = await utils.waitForDatabase('password', 'MSSQLSERVER');
             assert.equal(res.status, 'not-ready');
             const { attempts } = res as { attempts: number };
             const waits = delay.mock.calls.map((c) => c.arguments[0] / 1000);
@@ -470,7 +483,7 @@ describe('utils', () => {
             exec.exec.mock.mockImplementation(async () => {
                 throw new Error('Unable to locate executable file: sqlcmd.');
             });
-            const res = await utils.waitForDatabase('password');
+            const res = await utils.waitForDatabase('password', 'MSSQLSERVER');
             assert.deepEqual(res, { status: 'unavailable', reason: 'Unable to locate executable file: sqlcmd.' });
             assert.equal(exec.exec.mock.callCount(), 1);
             assert.equal(delay.mock.callCount(), 0);
@@ -484,7 +497,7 @@ describe('utils', () => {
                 }
                 return 1;
             });
-            const res = await utils.waitForDatabase('password');
+            const res = await utils.waitForDatabase('password', 'MSSQLSERVER');
             assert.deepEqual(res, { status: 'unavailable', reason: 'spawn failed' });
             assert.equal(exec.exec.mock.callCount(), 2);
             assert.deepEqual(delay.mock.calls.map((c) => c.arguments[0]), [1000]);
@@ -1314,6 +1327,11 @@ describe('utils', () => {
                 ]);
                 assert.equal(globCreate.mock.callCount(), 0);
             });
+            it('finds the instance when its name has another case', async () => {
+                const res = await utils.gatherErrorLogs('mssqlserver');
+                assert.equal(res.at(-1), `${logDirectory}\\ERRORLOG`);
+                assert.equal(globCreate.mock.callCount(), 0);
+            });
             it('accepts a space after the -e startup parameter', async () => {
                 parameters = parameters.replace('REG_SZ    -e', 'REG_SZ    -e ');
                 const res = await utils.gatherErrorLogs('MSSQLSERVER');
@@ -1333,6 +1351,48 @@ describe('utils', () => {
                 assert.equal(globCreate.mock.callCount(), 1);
             });
         });
+    });
+    describe('.findAdministratorsGroup()', () => {
+        const output = (stdout: string, exitCode = 0, stderr = '') => {
+            exec.getExecOutput.mock.mockImplementation(async () => ({ exitCode, stdout, stderr }));
+        };
+        it('looks the group up by its security identifier', async () => {
+            output('BUILTIN\\Administrators\r\n');
+            assert.equal(await utils.findAdministratorsGroup(), 'BUILTIN\\Administrators');
+            const [tool, args, options] = exec.getExecOutput.mock.calls[0].arguments as unknown as [string, string[], object];
+            assert.equal(tool, 'powershell');
+            assert.deepEqual(args, [
+                '-NoProfile',
+                '-NonInteractive',
+                '-Command',
+                "[Console]::OutputEncoding = [Text.Encoding]::UTF8; ([Security.Principal.SecurityIdentifier]'S-1-5-32-544').Translate([Security.Principal.NTAccount]).Value",
+            ]);
+            assert.deepEqual(options, { ignoreReturnCode: true, silent: true });
+        });
+        for (const [stdout, name] of [
+            ['VORDEFINIERT\\Administratoren\r\n', 'VORDEFINIERT\\Administratoren'],
+            ['\uFEFFBUILTIN\\Администраторы\r\n', 'BUILTIN\\Администраторы'],
+        ]) {
+            it(`returns ${name}`, async () => {
+                output(stdout);
+                assert.equal(await utils.findAdministratorsGroup(), name);
+            });
+        }
+        for (const [description, prepare] of [
+            ['PowerShell fails', () => output('BUILTIN\\Wrong\r\n', 1, 'Exception calling "Translate"')],
+            ['the output is empty', () => output('\r\n')],
+            ['the output is not a group name', () => output('S-1-5-32-544\r\n')],
+            ['the output has more than one line', () => output('WARNING\r\nBUILTIN\\Administrators\r\n')],
+            ['PowerShell cannot run', () => exec.getExecOutput.mock.mockImplementation(async () => {
+                throw new Error('Unable to locate executable file: powershell');
+            })],
+        ] as [string, () => void][]) {
+            it(`uses the English name if ${description}`, async () => {
+                prepare();
+                assert.equal(await utils.findAdministratorsGroup(), 'BUILTIN\\Administrators');
+                assert.ok(core.info.mock.calls.some((c) => String(c.arguments[0]).startsWith('Unable to look up the name of the Administrators group, using the English name: ')));
+            });
+        }
     });
     describe('.findInstanceDirArgs()', () => {
         const env = { ProgramFiles: process.env.ProgramFiles, RUNNER_TEMP: process.env.RUNNER_TEMP };
@@ -1416,12 +1476,7 @@ describe('utils', () => {
             await utils.findInstanceDirArgs([]);
             assert.equal(fsutilCalls()[0][1][2], 'C:');
         });
-        for (const arg of [
-            '/INSTANCEDIR="E:\\SQL"',
-            '/INSTALLSQLDATADIR="E:\\SQL"',
-            '/instancedir=E:\\SQL',
-            '-INSTALLSQLDATADIR=E:\\SQL',
-        ]) {
+        for (const arg of ['INSTANCEDIR', 'INSTALLSQLDATADIR']) {
             it(`does nothing if install-arguments has ${arg}`, async () => {
                 assert.deepEqual(await utils.findInstanceDirArgs(['/SQLTEMPDBFILECOUNT=4', arg]), []);
                 assert.equal(exec.getExecOutput.mock.callCount(), 0);

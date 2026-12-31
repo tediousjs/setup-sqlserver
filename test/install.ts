@@ -33,6 +33,7 @@ const utils = {
     downloadBoxInstaller: mock.fn(async () => 'C:\\tmp\\box\\setup.exe'),
     downloadSseiInstaller: mock.fn(async () => 'C:\\tmp\\ssei\\setup.exe'),
     downloadUpdateInstaller: mock.fn(async () => 'C:\\tmp\\exe\\sqlupdate.exe'),
+    findAdministratorsGroup: mock.fn(async () => 'VORDEFINIERT\\Administratoren'),
     findInstanceDirArgs: mock.fn(async () => [] as string[]),
     waitForDatabase: mock.fn(async () => ({ status: 'ready', attempts: 1 })),
     downloadTool: mock.fn(async () => ''),
@@ -74,7 +75,7 @@ function resetAllMocks() {
         installNativeClient, installOdbc,
         utils.gatherInputs, utils.getOsVersion, utils.gatherSummaryFiles, utils.gatherErrorLogs,
         utils.downloadExeInstaller, utils.downloadBoxInstaller,
-        utils.downloadSseiInstaller, utils.downloadUpdateInstaller, utils.findInstanceDirArgs,
+        utils.downloadSseiInstaller, utils.downloadUpdateInstaller, utils.findAdministratorsGroup, utils.findInstanceDirArgs,
         utils.waitForDatabase, utils.downloadTool,
     ];
     for (const fn of fns) {
@@ -180,7 +181,7 @@ describe('install', () => {
                     '/ACTION=Install',
                     '/FEATURES=SQLEngine',
                     '/INSTANCENAME=MSSQLSERVER',
-                    '/SQLSYSADMINACCOUNTS="BUILTIN\\ADMINISTRATORS"',
+                    '/SQLSYSADMINACCOUNTS="VORDEFINIERT\\Administratoren"',
                     '/TCPENABLED=1',
                     '/NPENABLED=0',
                     '/SQLCOLLATION="Latin1_General_100_CS_AS_SC_UTF8"',
@@ -188,9 +189,9 @@ describe('install', () => {
                     '/SAPWD="An0ther-Passw0rd"',
                     '/IACCEPTSQLSERVERLICENSETERMS',
                     '/ENABLERANU=1',
-                    '/SQLTEMPDBFILECOUNT=4',
                     '/UPDATEENABLED=1',
                     '/UpdateSource="C:\\tmp\\update"',
+                    '/SQLTEMPDBFILECOUNT=4',
                 ],
                 { windowsVerbatimArguments: true, ignoreReturnCode: true },
             ]);
@@ -205,14 +206,42 @@ describe('install', () => {
         ]);
         await install();
         assert.equal(utils.findInstanceDirArgs.mock.callCount(), 1);
-        assert.deepEqual(utils.findInstanceDirArgs.mock.calls[0].arguments, [['/SQLTEMPDBFILECOUNT=4']]);
-        assert.deepEqual(exec.exec.mock.calls[0].arguments[1].slice(-5), [
+        assert.deepEqual(utils.findInstanceDirArgs.mock.calls[0].arguments, [['SQLTEMPDBFILECOUNT']]);
+        assert.deepEqual(exec.exec.mock.calls[0].arguments[1].slice(-6), [
             '/IACCEPTSQLSERVERLICENSETERMS',
             '/INSTANCEDIR="D:\\Microsoft SQL Server"',
             '/INSTALLSQLDATADIR="D:\\Microsoft SQL Server"',
             '/ENABLERANU=1',
+            '/UPDATEENABLED=0',
             '/SQLTEMPDBFILECOUNT=4',
         ]);
+    });
+    it('replaces the default arguments with those in install-arguments', async () => {
+        utils.gatherInputs.mock.mockImplementation(() => defaultInputs({
+            installArgs: ['/FEATURES=SQLEngine,FullText /TCPENABLED=0 /INSTANCEDIR="D:\\SQL Server"'],
+        }));
+        await install();
+        const args = exec.exec.mock.calls[0].arguments[1] as string[];
+        assert.deepEqual(args.filter((arg) => /^\/(FEATURES|TCPENABLED)=/.test(arg)), ['/FEATURES=SQLEngine,FullText', '/TCPENABLED=0']);
+        // the directories in install-arguments also turn off the move away from a volume with large sectors
+        assert.deepEqual(utils.findInstanceDirArgs.mock.calls[0].arguments, [['FEATURES', 'TCPENABLED', 'INSTANCEDIR']]);
+    });
+    it('uses the instance name from install-arguments everywhere', async () => {
+        utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ installArgs: ['/INSTANCENAME="SQL2022"'] }));
+        core.isDebug.mock.mockImplementation(() => true);
+        await install();
+        const args = exec.exec.mock.calls[0].arguments[1] as string[];
+        assert.deepEqual(args.filter((arg) => arg.startsWith('/INSTANCENAME')), ['/INSTANCENAME="SQL2022"']);
+        assert.deepEqual(core.setOutput.mock.calls[1].arguments, ['instance-name', 'SQL2022']);
+        assert.deepEqual(utils.waitForDatabase.mock.calls[0].arguments, ['secret password', 'SQL2022']);
+        assert.deepEqual(utils.gatherErrorLogs.mock.calls[0].arguments, ['SQL2022']);
+    });
+    it('rejects an SA password in install-arguments before it downloads anything', async () => {
+        utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ installArgs: ['/SAPWD=hunter2'], odbcVersion: '18' }));
+        await assert.rejects(() => install(), { message: /sa-password input/ });
+        assert.equal(installOdbc.mock.callCount(), 0);
+        assert.equal(utils.downloadBoxInstaller.mock.callCount(), 0);
+        assert.equal(exec.exec.mock.callCount(), 0);
     });
     it('escapes the password and collation so that setup gets them unchanged', async () => {
         utils.gatherInputs.mock.mockImplementation(() => defaultInputs({
@@ -228,7 +257,7 @@ describe('install', () => {
         assert.equal(args[args.indexOf('/SAPWD="Ab1\\"cd ef\\\\"') + 1], '/IACCEPTSQLSERVERLICENSETERMS');
         // the action's own outputs and readiness check use the password as it was given
         assert.deepEqual(core.setOutput.mock.calls[0].arguments, ['sa-password', 'Ab1"cd ef\\']);
-        assert.deepEqual(utils.waitForDatabase.mock.calls[0].arguments, ['Ab1"cd ef\\']);
+        assert.deepEqual(utils.waitForDatabase.mock.calls[0].arguments, ['Ab1"cd ef\\', 'MSSQLSERVER']);
     });
     it('warns and waits for the database if setup requests a reboot', async () => {
         exec.exec.mock.mockImplementation(async () => 3010);
@@ -321,11 +350,33 @@ describe('install', () => {
             assert.equal(core.warning.mock.calls[0].arguments[0], 'Unable to download cumulative updates; installing without updates. Unable to fetch cumulative update page: HTTP 403');
         });
     }
+    const updateSwitches = () => (exec.exec.mock.calls[0].arguments[1] as string[]).filter((arg) => /^\/update/i.test(arg));
+    it('stops setup from searching for updates without install-updates', async () => {
+        await install();
+        assert.deepEqual(updateSwitches(), ['/UPDATEENABLED=0']);
+    });
+    it('stops setup from searching for updates if the download fails', async () => {
+        utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ installUpdates: true }));
+        utils.downloadUpdateInstaller.mock.mockImplementation(async () => {
+            throw new Error('HTTP 403');
+        });
+        await install();
+        assert.deepEqual(updateSwitches(), ['/UPDATEENABLED=0']);
+    });
+    it('passes no update switch to a setup that does not know it', async () => {
+        VERSIONS.set('box', { ...VERSIONS.get('box')!, noUpdateSwitch: true });
+        await install();
+        assert.deepEqual(updateSwitches(), []);
+    });
+    it('lets install-arguments turn the update search on', async () => {
+        utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ installArgs: ['/UpdateEnabled=True'] }));
+        await install();
+        assert.deepEqual(updateSwitches(), ['/UpdateEnabled=True']);
+    });
     it('skips cumulative updates if no update url', async () => {
         utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ version: 'minOs', installUpdates: true }));
         await install();
-        const args = exec.exec.mock.calls[0].arguments[1] as string[];
-        assert.ok(!args.includes('/UPDATEENABLED=1'));
+        assert.deepEqual(updateSwitches(), ['/UPDATEENABLED=0']);
     });
     it('uses cached tool if found', async () => {
         tc.find.mock.mockImplementation((tool: string) => tool === 'sqlserver' ? 'C:\\tool-cache\\sql-server' : '');
@@ -412,7 +463,7 @@ describe('install', () => {
         });
         await install();
         assert.equal(checkedIn, 'Waiting for database');
-        assert.deepEqual(utils.waitForDatabase.mock.calls[0].arguments, ['secret password']);
+        assert.deepEqual(utils.waitForDatabase.mock.calls[0].arguments, ['secret password', 'MSSQLSERVER']);
     });
     it('does not check the database if wait-for-ready is false', async () => {
         utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ wait: false }));

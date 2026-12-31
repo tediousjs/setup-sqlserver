@@ -216,6 +216,16 @@ jobs:
               /INSTANCEDIR="D:\SQL Server"
               /INSTALLSQLDATADIR="D:\SQL Server"
             data-root: 'D:\SQL Server\'
+          # install-arguments replaces two switches that the action sets: the instance name and the features
+          - os: windows-2025
+            sqlserver: sql-2022
+            variant: named-instance
+            install-arguments: |
+              /INSTANCENAME=SQL2022
+              /FEATURES=SQLEngine,FullText
+              /BROWSERSVCSTARTUPTYPE=Automatic
+            instance-name: SQL2022
+            full-text: '1'
           # a password that needs escaping on the setup command line: a space, characters that cmd.exe would treat
           # specially and a trailing backslash (setup can't pass on a double quote, so the action rejects one); the
           # action's readiness check and the check step log in with it
@@ -284,18 +294,22 @@ jobs:
           INSTALL_UPDATES: ${{ matrix.install-updates || 'true' }}
           WAIT_FOR_READY: ${{ matrix.wait-for-ready || 'true' }}
           DATA_ROOT: ${{ matrix.data-root || '' }}
+          EXPECTED_INSTANCE: ${{ matrix.instance-name || 'MSSQLSERVER' }}
+          EXPECTED_FULL_TEXT: ${{ matrix.full-text || '0' }}
         run: |
           # handle failures here instead of stopping at the first error, so every check reports
           $ErrorActionPreference = 'Continue'
           $failed = $false
-          if ($env:INSTANCE_NAME -ne 'MSSQLSERVER') {
-            Write-Host "::error::The instance-name output is '$env:INSTANCE_NAME', expected 'MSSQLSERVER'"
+          if ($env:INSTANCE_NAME -ne $env:EXPECTED_INSTANCE) {
+            Write-Host "::error::The instance-name output is '$env:INSTANCE_NAME', expected '$env:EXPECTED_INSTANCE'"
             $failed = $true
           }
-          $query = "SET NOCOUNT ON; SELECT CAST(SERVERPROPERTY('ProductMajorVersion') AS nvarchar(128)), CAST(SERVERPROPERTY('ProductLevel') AS nvarchar(128)), ISNULL(CAST(SERVERPROPERTY('ProductUpdateLevel') AS nvarchar(128)), ''), CAST(SERVERPROPERTY('Collation') AS nvarchar(128)), CAST(SERVERPROPERTY('InstanceDefaultDataPath') AS nvarchar(260)), IIF(OBJECT_ID('tempdb.dbo.readiness_login') IS NULL, 'no', 'yes')"
+          # a named instance is reached by its name, which also needs the SQL Server Browser service
+          $server = $env:EXPECTED_INSTANCE -eq 'MSSQLSERVER' ? 'tcp:127.0.0.1,1433' : "tcp:127.0.0.1\$env:EXPECTED_INSTANCE"
+          $query = "SET NOCOUNT ON; SELECT CAST(SERVERPROPERTY('ProductMajorVersion') AS nvarchar(128)), CAST(SERVERPROPERTY('ProductLevel') AS nvarchar(128)), ISNULL(CAST(SERVERPROPERTY('ProductUpdateLevel') AS nvarchar(128)), ''), CAST(SERVERPROPERTY('Collation') AS nvarchar(128)), CAST(SERVERPROPERTY('InstanceDefaultDataPath') AS nvarchar(260)), IIF(OBJECT_ID('tempdb.dbo.readiness_login') IS NULL, 'no', 'yes'), CAST(SERVERPROPERTY('IsFullTextInstalled') AS nvarchar(1))"
           $row = $null
           for ($attempt = 1; $attempt -le 12; $attempt++) {
-            $output = sqlcmd -S 'tcp:127.0.0.1,1433' -U sa -b -l 5 -h -1 -W -s '|' -Q $query 2>&1
+            $output = sqlcmd -S $server -U sa -b -l 5 -h -1 -W -s '|' -Q $query 2>&1
             if ($LASTEXITCODE -eq 0) {
               $row = $output | Where-Object { "$_" -match '\|' } | Select-Object -Last 1
               break
@@ -307,10 +321,14 @@ jobs:
             Write-Host "::error::Could not log in as sa over TCP with the sa-password output"
             exit 1
           }
-          $major, $level, $updateLevel, $collation, $dataPath, $readinessLogin = "$row".Trim().Split('|')
-          Write-Host "SQL Server major version $major, level $level, update level '$updateLevel', collation $collation, data path $dataPath, readiness login $readinessLogin"
+          $major, $level, $updateLevel, $collation, $dataPath, $readinessLogin, $fullText = "$row".Trim().Split('|')
+          Write-Host "SQL Server major version $major, level $level, update level '$updateLevel', collation $collation, data path $dataPath, readiness login $readinessLogin, full-text $fullText"
           if ($env:WAIT_FOR_READY -eq 'true' -and $readinessLogin -ne 'yes') {
             Write-Host "::error::wait-for-ready is true, but the readiness check of the action didn't log in"
+            $failed = $true
+          }
+          if ($fullText -ne $env:EXPECTED_FULL_TEXT) {
+            Write-Host "::error::SQL Server reports IsFullTextInstalled $fullText, expected $env:EXPECTED_FULL_TEXT"
             $failed = $true
           }
           if ($env:DATA_ROOT -and -not $dataPath.StartsWith($env:DATA_ROOT, [StringComparison]::OrdinalIgnoreCase)) {
