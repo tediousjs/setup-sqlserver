@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.2.0](https://github.com/tediousjs/setup-sqlserver/compare/v4.1.9...v4.2.0) (2026-12-31)
+
+### Features
+
+* let install-arguments replace the action's setup arguments ([98dfd3b](https://github.com/tediousjs/setup-sqlserver/commit/98dfd3b78c5b90d6d236ada4b7ab03c73ac66d1d))
+* support named instances ([96fa578](https://github.com/tediousjs/setup-sqlserver/commit/96fa578906b8125147793c4d1093d5ce950c7d53))
+
+### Bug Fixes
+
+* don't let setup install updates that the action didn't choose ([0eb60a3](https://github.com/tediousjs/setup-sqlserver/commit/0eb60a3504e19143d0e626aad2f86d4c2c617866))
+* find the Administrators group on Windows in any language ([9f38172](https://github.com/tediousjs/setup-sqlserver/commit/9f381729d4d5d6907bf82d4d330b7c42c287c756))
+
 ## [4.1.9](https://github.com/tediousjs/setup-sqlserver/compare/v4.1.8...v4.1.9) (2026-12-30)
 
 ### Bug Fixes
