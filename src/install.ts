@@ -100,7 +100,7 @@ export default async function install() {
             core.info('Skipping OS checks');
         } else if (!osVersion) {
             core.notice('Unable to determine OS version, continuing tentatively');
-        } else if ((min && min > osVersion) || (max && max < osVersion)) {
+        } else if ((min && min > osVersion.serverVersion) || (max && max < osVersion.serverVersion)) {
             // construct a helpful error
             let message = 'Please use ';
             if (min) {
@@ -113,7 +113,7 @@ export default async function install() {
                 message += `windows-${max}`;
             }
             message += '.';
-            throw new Error(`Runner version windows-${osVersion} is not supported for SQL Server ${version}. ${message} Alternatively, set skip-os-check to attempt the installation anyway.`);
+            throw new Error(`${osVersion.name} is not supported for SQL Server ${version}. ${message} Alternatively, set skip-os-check to attempt the installation anyway.`);
         }
     }
     if (nativeClientVersion) {

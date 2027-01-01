@@ -32,7 +32,7 @@ node --test --experimental-test-module-mocks --disable-warning=ExperimentalWarni
 Run a single test by name:
 
 ```sh
-node --test --experimental-test-module-mocks --disable-warning=ExperimentalWarning --test-name-pattern='correctly returns for windows-2019' './test/**/*.ts'
+node --test --experimental-test-module-mocks --disable-warning=ExperimentalWarning --test-name-pattern='returns 2019 for Microsoft Windows Server 2019' './test/**/*.ts'
 ```
 
 TypeScript is executed directly by Node 24 via native type-stripping — no transpiler (no `ts-node`, no `tsx`) is needed to run `.ts` files. This is why test runs are very fast and imports use `.ts` extensions.

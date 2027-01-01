@@ -1,6 +1,7 @@
 import { win32 } from 'node:path';
 import { describe, it, beforeEach, afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
+import type { OsVersion } from '../src/utils.ts';
 import type { VersionConfig } from '../src/versions.ts';
 
 const core = {
@@ -24,9 +25,11 @@ const installOdbc = mock.fn(async () => {});
 
 const VERSIONS = new Map<string, VersionConfig>();
 
+const serverOs = (year: number): OsVersion => ({ name: `Microsoft Windows Server ${year} Datacenter`, serverVersion: year });
+
 const utils = {
     gatherInputs: mock.fn(),
-    getOsVersion: mock.fn(async () => 2022 as number | null),
+    getOsVersion: mock.fn(async () => serverOs(2022) as OsVersion | null),
     gatherSummaryFiles: mock.fn(async () => [] as string[]),
     gatherErrorLogs: mock.fn(async () => [] as string[]),
     downloadExeInstaller: mock.fn(async () => 'C:\\tmp\\exe\\setup.exe'),
@@ -93,7 +96,7 @@ describe('install', () => {
         tc.find.mock.mockImplementation(() => '');
         readFile.mock.mockImplementation(async () => Buffer.from(''));
         utils.gatherInputs.mock.mockImplementation(() => defaultInputs());
-        utils.getOsVersion.mock.mockImplementation(async () => 2022);
+        utils.getOsVersion.mock.mockImplementation(async () => serverOs(2022));
         utils.gatherSummaryFiles.mock.mockImplementation(async () => []);
         utils.gatherErrorLogs.mock.mockImplementation(async () => []);
         utils.downloadExeInstaller.mock.mockImplementation(async () => 'C:\\tmp\\exe\\setup.exe');
@@ -389,21 +392,28 @@ describe('install', () => {
     it('errors on os max support', async () => {
         utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ version: 'maxOs' }));
         await assert.rejects(() => install(), {
-            message: 'Runner version windows-2022 is not supported for SQL Server maxOs. Please use windows-2019. Alternatively, set skip-os-check to attempt the installation anyway.',
+            message: 'Microsoft Windows Server 2022 Datacenter is not supported for SQL Server maxOs. Please use windows-2019. Alternatively, set skip-os-check to attempt the installation anyway.',
+        });
+    });
+    it('names the client edition in the os support error', async () => {
+        utils.getOsVersion.mock.mockImplementation(async () => ({ name: 'Microsoft Windows 11 Pro', serverVersion: 2022 }));
+        utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ version: 'maxOs' }));
+        await assert.rejects(() => install(), {
+            message: 'Microsoft Windows 11 Pro is not supported for SQL Server maxOs. Please use windows-2019. Alternatively, set skip-os-check to attempt the installation anyway.',
         });
     });
     it('errors on os min support', async () => {
-        utils.getOsVersion.mock.mockImplementation(async () => 2019);
+        utils.getOsVersion.mock.mockImplementation(async () => serverOs(2019));
         utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ version: 'minOs' }));
         await assert.rejects(() => install(), {
-            message: 'Runner version windows-2019 is not supported for SQL Server minOs. Please use windows-2022. Alternatively, set skip-os-check to attempt the installation anyway.',
+            message: 'Microsoft Windows Server 2019 Datacenter is not supported for SQL Server minOs. Please use windows-2022. Alternatively, set skip-os-check to attempt the installation anyway.',
         });
     });
     it('errors on os min & max support', async () => {
-        utils.getOsVersion.mock.mockImplementation(async () => 2016);
+        utils.getOsVersion.mock.mockImplementation(async () => serverOs(2016));
         utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ version: 'minMaxOs' }));
         await assert.rejects(() => install(), {
-            message: 'Runner version windows-2016 is not supported for SQL Server minMaxOs. Please use windows-2019 to windows-2022. Alternatively, set skip-os-check to attempt the installation anyway.',
+            message: 'Microsoft Windows Server 2016 Datacenter is not supported for SQL Server minMaxOs. Please use windows-2019 to windows-2022. Alternatively, set skip-os-check to attempt the installation anyway.',
         });
     });
     it('continues if no os version found', async () => {
@@ -413,7 +423,7 @@ describe('install', () => {
         assert.equal(exec.exec.mock.calls[0].arguments[0], '"C:\\tmp\\exe\\setup.exe"');
     });
     it('continues if os version is good', async () => {
-        utils.getOsVersion.mock.mockImplementation(async () => 2019);
+        utils.getOsVersion.mock.mockImplementation(async () => serverOs(2019));
         utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ version: 'maxOs' }));
         await install();
         assert.equal(exec.exec.mock.calls[0].arguments[0], '"C:\\tmp\\exe\\setup.exe"');

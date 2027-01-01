@@ -1,3 +1,4 @@
+/** Windows Server releases by year. A client edition counts as a server release, see `getOsVersion()`. */
 interface OsSupport {
     min?: number;
     max?: number;

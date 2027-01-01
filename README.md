@@ -43,7 +43,7 @@ Set `sqlserver-version` to choose the version. The default, `'latest'`, selects
 | --- | --- | --- | --- |
 | `2025` | Standard Developer | Any (tested on Windows Server 2022 and 2025) | Yes |
 | `2022`, `2019`, `2017`, `2016` | Developer | Any (tested on Windows Server 2022 and 2025) | Yes |
-| `2014`, `2012`, `2008` | Express with Advanced Services | Windows Server 2019 or older | No |
+| `2014`, `2012`, `2008` | Express with Advanced Services | Windows Server 2019, Windows 10, or older | No |
 
 GitHub-hosted runners no longer offer Windows Server 2019. To attempt 2014, 2012
 or 2008 on a newer runner, set `skip-os-check: true`.
@@ -70,9 +70,9 @@ defined in [action.yml](./action.yml):
     skip-os-check: false
 
     # SQL Server version: 2008, 2012, 2014, 2016, 2017, 2019, 2022, or 2025. "latest"
-    # selects 2025. 2008, 2012 and 2014 only pass the OS check on Windows Server 2019
-    # or older, which GitHub-hosted runners no longer offer; set skip-os-check to
-    # attempt them on newer runners.
+    # selects 2025. 2008, 2012 and 2014 only pass the OS check on Windows Server 2019,
+    # Windows 10, or older. GitHub-hosted runners are all newer; set skip-os-check to
+    # attempt them there.
     # Default: latest
     sqlserver-version: 'latest'
 
