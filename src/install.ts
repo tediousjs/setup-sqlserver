@@ -87,11 +87,12 @@ export default async function install() {
     if (!skipOsCheck && core.platform.platform !== 'win32') {
         throw new Error(`setup-sqlserver only supports Windows runners, got: ${core.platform.platform}`);
     }
-    const osVersion = await getOsVersion();
     if (!VERSIONS.has(version)) {
         throw new Error(`Unsupported SQL Version, supported versions are ${Array.from(VERSIONS.keys()).join(', ')}, got: ${version}`);
     }
     const config = VERSIONS.get(version)!;
+    // finding the OS version takes seconds, so only do it for a check that needs it
+    const osVersion = config.osSupport && !skipOsCheck ? await getOsVersion() : null;
     // try to fail fast if the OS is not supported
     if (config.osSupport) {
         const { min, max } = config.osSupport;

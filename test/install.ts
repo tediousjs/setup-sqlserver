@@ -416,6 +416,17 @@ describe('install', () => {
             message: 'Microsoft Windows Server 2016 Datacenter is not supported for SQL Server minMaxOs. Please use windows-2019 to windows-2022. Alternatively, set skip-os-check to attempt the installation anyway.',
         });
     });
+    for (const [description, inputs, lookups] of [
+        ['looks up the os version for a version with an os limit', { version: 'minMaxOs' }, 1],
+        ['does not look up the os version for a version without an os limit', { version: 'exe' }, 0],
+        ['does not look up the os version when the os checks are skipped', { version: 'minMaxOs', skipOsCheck: true }, 0],
+    ] as const) {
+        it(description, async () => {
+            utils.gatherInputs.mock.mockImplementation(() => defaultInputs(inputs));
+            await install();
+            assert.equal(utils.getOsVersion.mock.callCount(), lookups);
+        });
+    }
     it('continues if no os version found', async () => {
         utils.getOsVersion.mock.mockImplementation(async () => null);
         utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ version: 'maxOs' }));
