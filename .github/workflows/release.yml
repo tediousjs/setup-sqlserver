@@ -367,16 +367,33 @@ jobs:
           if ($failed) {
             exit 1
           }
+      # upload-artifact can't upload files from two drives at once, so copy the logs from both into one folder
+      - name: Collect SQL Server logs
+        if: failure()
+        shell: pwsh
+        # the folders that exist depend on the job and on how far setup got, and SQL Server can hold a log open: skip
+        # what can't be copied, so the rest is still uploaded
+        run: |
+          $logs = @(
+            'C:\Program Files\Microsoft SQL Server\*\Setup Bootstrap\Log'
+            'C:\Program Files\Microsoft SQL Server\MSSQL*\MSSQL\Log'
+            'D:\Microsoft SQL Server\MSSQL*\MSSQL\Log'
+            'D:\SQL Server\MSSQL*\MSSQL\Log'
+          )
+          foreach ($folder in Get-Item -Path $logs -ErrorAction Ignore) {
+            # keep the whole path, with the drive as a folder: C:\Program Files\... becomes C\Program Files\...
+            $parent = Join-Path "$env:RUNNER_TEMP\sqlserver-logs" $folder.Parent.FullName.Replace(':', '')
+            New-Item -ItemType Directory -Path $parent -Force | Out-Null
+            Copy-Item -Path $folder.FullName -Destination $parent -Recurse -ErrorAction SilentlyContinue -ErrorVariable skipped
+            Write-Host "Copied $($folder.FullName)"
+            $skipped | ForEach-Object { Write-Host "::warning::Could not copy a log: $_" }
+          }
       - name: Upload SQL Server logs
         if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: sqlserver-logs-${{ matrix.os }}-${{ matrix.sqlserver }}${{ matrix.variant && format('-{0}', matrix.variant) || '' }}-${{ github.run_attempt }}
-          path: |
-            C:/Program Files/Microsoft SQL Server/*/Setup Bootstrap/Log/
-            C:/Program Files/Microsoft SQL Server/MSSQL*/MSSQL/Log/
-            D:/Microsoft SQL Server/MSSQL*/MSSQL/Log/
-            D:/SQL Server/MSSQL*/MSSQL/Log/
+          path: ${{ runner.temp }}/sqlserver-logs/
           if-no-files-found: ignore
   release:
     name: Release
