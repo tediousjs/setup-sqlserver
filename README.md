@@ -48,6 +48,12 @@ Set `sqlserver-version` to choose the version. The default, `'latest'`, selects
 GitHub-hosted runners no longer offer Windows Server 2019. To attempt 2014, 2012
 or 2008 on a newer runner, set `skip-os-check: true`.
 
+Microsoft supports SQL Server on x64 only, so use an x64 runner. On an ARM64
+runner, such as `windows-11-arm`, 2025 installs in x64 emulation, but setup of
+2022, 2019, 2017 and 2016 fails. The action stops before it downloads these
+versions, unless you set `skip-os-check: true`. The installers that `odbc-version`
+and `native-client-version` use fail on ARM64 too.
+
 ```yaml
 - name: Install SQL Server 2022
   uses: tediousjs/setup-sqlserver@v4
@@ -65,7 +71,8 @@ defined in [action.yml](./action.yml):
 ```yaml
 - uses: tediousjs/setup-sqlserver@v4
   with:
-    # Skip OS checks that will stop installation attempts preemptively.
+    # Skip the checks of the operating system, its version and the processor type that
+    # stop an installation attempt early.
     # Default: false
     skip-os-check: false
 

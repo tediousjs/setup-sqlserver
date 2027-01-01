@@ -8,6 +8,8 @@ interface Config {
     version: string;
     osSupport?: OsSupport;
     installArgs?: string[];
+    /** Set when setup of this version works on Windows on ARM64, in x64 emulation. Microsoft doesn't support that. */
+    installsOnArm64?: boolean;
     /** Set when setup of this version doesn't know the /UPDATEENABLED switch. */
     noUpdateSwitch?: boolean;
 }
@@ -23,6 +25,7 @@ export const VERSIONS = new Map<string, VersionConfig>(
     [
         ['2025', {
             version: '2025',
+            installsOnArm64: true,
             sseiUrl: 'https://download.microsoft.com/download/77dc60d3-0139-4dad-83c8-bb52ab22db01/SQL2025-SSEI-StdDev.exe',
             updateUrl: 'https://www.microsoft.com/en-us/download/details.aspx?id=108788',
         }],

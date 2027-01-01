@@ -49,6 +49,10 @@ describe('versions', () => {
             const limits = [...versions.VERSIONS].filter(([, config]) => config.osSupport).map(([version, config]) => [version, config.osSupport]);
             assert.deepEqual(limits, [['2014', { max: 2019 }], ['2012', { max: 2019 }], ['2008', { max: 2019 }]]);
         });
+        it('knows that only setup of 2025 works on ARM64', () => {
+            const working = [...versions.VERSIONS].filter(([, config]) => config.installsOnArm64).map(([version]) => version);
+            assert.deepEqual(working, ['2025']);
+        });
         it('knows that only setup of 2008 has no update switch', () => {
             const versionsWithout = [...versions.VERSIONS].filter(([, config]) => config.noUpdateSwitch).map(([version]) => version);
             assert.deepEqual(versionsWithout, ['2008']);

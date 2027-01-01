@@ -6,7 +6,7 @@ branding:
   color: 'red'
 inputs:
   skip-os-check:
-    description: 'Skip OS checks that will stop installation attempts preemptively.'
+    description: 'Skip the checks of the operating system, its version and the processor type that stop an installation attempt early.'
     default: 'false'
   sqlserver-version:
     description: 'SQL Server version: 2008, 2012, 2014, 2016, 2017, 2019, 2022, or 2025. "latest" selects 2025. 2008, 2012 and 2014 only pass the OS check on Windows Server 2019, Windows 10, or older. GitHub-hosted runners are all newer; set skip-os-check to attempt them there.'
