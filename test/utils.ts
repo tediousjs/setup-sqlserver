@@ -189,29 +189,38 @@ describe('utils', () => {
                 isLinux: false,
             }));
         });
-        it('correctly returns for windows-2019', async () => {
-            const out = await utils.getOsVersion();
-            assert.equal(out, 2019);
-        });
-        it('correctly returns for windows-2022', async () => {
-            core.platform.getDetails.mock.mockImplementation(async () => ({
-                name: 'Microsoft Windows Server 2022 Datacenter',
-                platform: 'win32',
-                arch: 'x64',
-                version: '10.0.20348',
-                isWindows: true,
-                isMacOS: false,
-                isLinux: false,
-            }));
-            const out = await utils.getOsVersion();
-            assert.equal(out, 2022);
-        });
+        for (const [name, version, serverVersion] of [
+            ['Microsoft Windows Server 2016 Datacenter', '10.0.14393', 2016],
+            ['Microsoft Windows Server 2019 Datacenter', '10.0.17763', 2019],
+            ['Microsoft Windows Server 2022 Datacenter', '10.0.20348', 2022],
+            ['Microsoft Windows Server 2025 Datacenter', '10.0.26100', 2025],
+            // client editions have no server release of their own, and their names have another number in them
+            ['Microsoft Windows 10 Enterprise LTSC', '10.0.17763', 2019],
+            ['Microsoft Windows 10 Pro', '10.0.19045', 2019],
+            ['Microsoft Windows 11 Pro', '10.0.22000', 2022],
+            ['Microsoft Windows 11 Enterprise', '10.0.26200', 2025],
+            // a release that is newer than the ones the action knows
+            ['Microsoft Windows Server vNext Datacenter', '10.0.30000', 2025],
+        ] as const) {
+            it(`returns ${serverVersion} for ${name} (${version})`, async () => {
+                core.platform.getDetails.mock.mockImplementation(async () => ({
+                    name,
+                    platform: 'win32',
+                    arch: 'x64',
+                    version,
+                    isWindows: true,
+                    isMacOS: false,
+                    isLinux: false,
+                }));
+                assert.deepEqual(await utils.getOsVersion(), { name, serverVersion });
+            });
+        }
         it('adds output when debugging', async () => {
             core.isDebug.mock.mockImplementation(() => true);
             await utils.getOsVersion();
             assert.equal(core.isDebug.mock.callCount(), 1);
             assert.equal(core.startGroup.mock.callCount(), 1);
-            assert.equal(core.startGroup.mock.calls[0].arguments[0], 'systeminfo');
+            assert.equal(core.startGroup.mock.calls[0].arguments[0], 'OS details');
             assert.equal(core.debug.mock.callCount(), 1);
             assert.equal(core.debug.mock.calls[0].arguments[0], 'name: Microsoft Windows Server 2019 Datacenter\nplatform: win32\narch: x64\nversion: 10.0.17763\nisWindows: true\nisMacOS: false\nisLinux: false');
             assert.equal(core.endGroup.mock.callCount(), 1);
@@ -224,19 +233,26 @@ describe('utils', () => {
             assert.equal(core.warning.mock.callCount(), 1);
             assert.equal(core.warning.mock.calls[0].arguments[0], err);
         });
-        it('fails gracefully with bad output', async () => {
-            core.platform.getDetails.mock.mockImplementation(async () => ({
-                name: 'not a number',
-                platform: 'win32',
-                arch: 'x64',
-                version: '10.0.20348',
-                isWindows: true,
-                isMacOS: false,
-                isLinux: false,
-            }));
-            const res = await utils.getOsVersion();
-            assert.equal(res, null);
-        });
+        for (const [description, version] of [
+            ['no version', ''],
+            ['a version with no build number', '10.0'],
+            ['a version that is not a number', 'not.a.number'],
+            ['a build older than the ones the action knows', '10.0.10240'],
+        ]) {
+            it(`returns null for ${description}`, async () => {
+                core.platform.getDetails.mock.mockImplementation(async () => ({
+                    name: 'Microsoft Windows Server 2022 Datacenter',
+                    platform: 'win32',
+                    arch: 'x64',
+                    version,
+                    isWindows: true,
+                    isMacOS: false,
+                    isLinux: false,
+                }));
+                assert.equal(await utils.getOsVersion(), null);
+                assert.equal(core.warning.mock.callCount(), 0);
+            });
+        }
     });
     describe('.gatherInputs()', () => {
         function setupInputs(overrides: Record<string, string> = {}) {

@@ -1,6 +1,7 @@
 import { win32 } from 'node:path';
 import { describe, it, beforeEach, afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
+import type { OsVersion } from '../src/utils.ts';
 import type { VersionConfig } from '../src/versions.ts';
 
 const core = {
@@ -13,7 +14,7 @@ const core = {
     endGroup: mock.fn(),
     group: mock.fn(async (_msg: string, cb: () => unknown) => cb()),
     isDebug: mock.fn(() => false),
-    platform: { platform: 'win32' as string },
+    platform: { platform: 'win32' as string, arch: 'x64' as string },
 };
 const exec = { exec: mock.fn(async () => 0) };
 const tc = { find: mock.fn(() => '') };
@@ -24,9 +25,11 @@ const installOdbc = mock.fn(async () => {});
 
 const VERSIONS = new Map<string, VersionConfig>();
 
+const serverOs = (year: number): OsVersion => ({ name: `Microsoft Windows Server ${year} Datacenter`, serverVersion: year });
+
 const utils = {
     gatherInputs: mock.fn(),
-    getOsVersion: mock.fn(async () => 2022 as number | null),
+    getOsVersion: mock.fn(async () => serverOs(2022) as OsVersion | null),
     gatherSummaryFiles: mock.fn(async () => [] as string[]),
     gatherErrorLogs: mock.fn(async () => [] as string[]),
     downloadExeInstaller: mock.fn(async () => 'C:\\tmp\\exe\\setup.exe'),
@@ -84,16 +87,19 @@ function resetAllMocks() {
 }
 
 describe('install', () => {
+    const processor = process.env.PROCESSOR_IDENTIFIER;
     beforeEach(() => {
         resetAllMocks();
+        process.env.PROCESSOR_IDENTIFIER = 'Intel64 Family 6 Model 207 Stepping 2, GenuineIntel';
         core.isDebug.mock.mockImplementation(() => false);
         core.group.mock.mockImplementation(async (_msg: string, cb: () => unknown) => cb());
         core.platform.platform = 'win32';
+        core.platform.arch = 'x64';
         exec.exec.mock.mockImplementation(async () => 0);
         tc.find.mock.mockImplementation(() => '');
         readFile.mock.mockImplementation(async () => Buffer.from(''));
         utils.gatherInputs.mock.mockImplementation(() => defaultInputs());
-        utils.getOsVersion.mock.mockImplementation(async () => 2022);
+        utils.getOsVersion.mock.mockImplementation(async () => serverOs(2022));
         utils.gatherSummaryFiles.mock.mockImplementation(async () => []);
         utils.gatherErrorLogs.mock.mockImplementation(async () => []);
         utils.downloadExeInstaller.mock.mockImplementation(async () => 'C:\\tmp\\exe\\setup.exe');
@@ -137,6 +143,11 @@ describe('install', () => {
         });
     });
     afterEach(() => {
+        if (processor === undefined) {
+            delete process.env.PROCESSOR_IDENTIFIER;
+        } else {
+            process.env.PROCESSOR_IDENTIFIER = processor;
+        }
     });
 
     it('fails if bad os', async () => {
@@ -144,6 +155,65 @@ describe('install', () => {
         await assert.rejects(() => install(), {
             message: 'setup-sqlserver only supports Windows runners, got: linux',
         });
+    });
+    describe('on an ARM64 runner', () => {
+        beforeEach(() => {
+            core.platform.arch = 'arm64';
+            VERSIONS.set('ssei', { ...VERSIONS.get('ssei')!, installsOnArm64: true });
+        });
+        it('fails before it installs anything for a version that does not install there', async () => {
+            utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ version: 'exe', nativeClientVersion: '11', odbcVersion: '18' }));
+            await assert.rejects(() => install(), {
+                message: 'SQL Server exe can\'t be installed on an ARM64 machine. Please use a runner on an x64 machine. Alternatively, set skip-os-check to attempt the installation anyway.',
+            });
+            for (const fn of [installNativeClient, installOdbc, utils.downloadExeInstaller, exec.exec]) {
+                assert.equal(fn.mock.callCount(), 0);
+            }
+        });
+        it('fails for a version that does not install there on an x64 runner that Windows emulates', async () => {
+            core.platform.arch = 'x64';
+            process.env.PROCESSOR_IDENTIFIER = 'ARMv8 (64-bit) Family 8 Model D49 Revision   0, MICROSOFT CORPORATION';
+            utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ version: 'exe' }));
+            await assert.rejects(() => install(), { message: /^SQL Server exe can't be installed on an ARM64 machine\./ });
+            assert.equal(exec.exec.mock.callCount(), 0);
+        });
+        it('attempts a version that does not install there when the OS checks are skipped', async () => {
+            utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ version: 'exe', skipOsCheck: true }));
+            await install();
+            assert.equal(exec.exec.mock.calls[0].arguments[0], '"C:\\tmp\\exe\\setup.exe"');
+            assert.equal(core.notice.mock.callCount(), 0);
+        });
+        it('gives only the os support error for a version that Windows 11 is too new for', async () => {
+            utils.getOsVersion.mock.mockImplementation(async () => ({ name: 'Microsoft Windows 11 Pro', serverVersion: 2025 }));
+            utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ version: 'maxOs' }));
+            await assert.rejects(() => install(), {
+                message: 'Microsoft Windows 11 Pro is not supported for SQL Server maxOs. Please use windows-2019. Alternatively, set skip-os-check to attempt the installation anyway.',
+            });
+            assert.equal(core.notice.mock.callCount(), 0);
+        });
+        it('fails for a version with an os limit if no os version found', async () => {
+            utils.getOsVersion.mock.mockImplementation(async () => null);
+            utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ version: 'maxOs' }));
+            await assert.rejects(() => install(), { message: /^SQL Server maxOs can't be installed on an ARM64 machine\./ });
+        });
+        it('installs a version that installs there and says that Microsoft does not support it', async () => {
+            utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ version: 'ssei' }));
+            await install();
+            assert.equal(exec.exec.mock.calls[0].arguments[0], '"C:\\tmp\\ssei\\setup.exe"');
+            assert.deepEqual(core.notice.mock.calls.map((c) => c.arguments[0]), ['Microsoft doesn\'t support SQL Server on ARM64, continuing tentatively with SQL Server ssei']);
+        });
+    });
+    it('installs a version that does not install on ARM64 if the processor is unknown', async () => {
+        delete process.env.PROCESSOR_IDENTIFIER;
+        utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ version: 'exe' }));
+        await install();
+        assert.equal(exec.exec.mock.callCount(), 1);
+    });
+    it('installs a version that does not install on ARM64 on an x64 runner', async () => {
+        utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ version: 'exe' }));
+        await install();
+        assert.equal(exec.exec.mock.callCount(), 1);
+        assert.equal(core.notice.mock.callCount(), 0);
     });
     it('fails if bad sql version', async () => {
         utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ version: 'missing' }));
@@ -389,23 +459,41 @@ describe('install', () => {
     it('errors on os max support', async () => {
         utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ version: 'maxOs' }));
         await assert.rejects(() => install(), {
-            message: 'Runner version windows-2022 is not supported for SQL Server maxOs. Please use windows-2019. Alternatively, set skip-os-check to attempt the installation anyway.',
+            message: 'Microsoft Windows Server 2022 Datacenter is not supported for SQL Server maxOs. Please use windows-2019. Alternatively, set skip-os-check to attempt the installation anyway.',
+        });
+    });
+    it('names the client edition in the os support error', async () => {
+        utils.getOsVersion.mock.mockImplementation(async () => ({ name: 'Microsoft Windows 11 Pro', serverVersion: 2022 }));
+        utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ version: 'maxOs' }));
+        await assert.rejects(() => install(), {
+            message: 'Microsoft Windows 11 Pro is not supported for SQL Server maxOs. Please use windows-2019. Alternatively, set skip-os-check to attempt the installation anyway.',
         });
     });
     it('errors on os min support', async () => {
-        utils.getOsVersion.mock.mockImplementation(async () => 2019);
+        utils.getOsVersion.mock.mockImplementation(async () => serverOs(2019));
         utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ version: 'minOs' }));
         await assert.rejects(() => install(), {
-            message: 'Runner version windows-2019 is not supported for SQL Server minOs. Please use windows-2022. Alternatively, set skip-os-check to attempt the installation anyway.',
+            message: 'Microsoft Windows Server 2019 Datacenter is not supported for SQL Server minOs. Please use windows-2022. Alternatively, set skip-os-check to attempt the installation anyway.',
         });
     });
     it('errors on os min & max support', async () => {
-        utils.getOsVersion.mock.mockImplementation(async () => 2016);
+        utils.getOsVersion.mock.mockImplementation(async () => serverOs(2016));
         utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ version: 'minMaxOs' }));
         await assert.rejects(() => install(), {
-            message: 'Runner version windows-2016 is not supported for SQL Server minMaxOs. Please use windows-2019 to windows-2022. Alternatively, set skip-os-check to attempt the installation anyway.',
+            message: 'Microsoft Windows Server 2016 Datacenter is not supported for SQL Server minMaxOs. Please use windows-2019 to windows-2022. Alternatively, set skip-os-check to attempt the installation anyway.',
         });
     });
+    for (const [description, inputs, lookups] of [
+        ['looks up the os version for a version with an os limit', { version: 'minMaxOs' }, 1],
+        ['does not look up the os version for a version without an os limit', { version: 'exe' }, 0],
+        ['does not look up the os version when the os checks are skipped', { version: 'minMaxOs', skipOsCheck: true }, 0],
+    ] as const) {
+        it(description, async () => {
+            utils.gatherInputs.mock.mockImplementation(() => defaultInputs(inputs));
+            await install();
+            assert.equal(utils.getOsVersion.mock.callCount(), lookups);
+        });
+    }
     it('continues if no os version found', async () => {
         utils.getOsVersion.mock.mockImplementation(async () => null);
         utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ version: 'maxOs' }));
@@ -413,7 +501,7 @@ describe('install', () => {
         assert.equal(exec.exec.mock.calls[0].arguments[0], '"C:\\tmp\\exe\\setup.exe"');
     });
     it('continues if os version is good', async () => {
-        utils.getOsVersion.mock.mockImplementation(async () => 2019);
+        utils.getOsVersion.mock.mockImplementation(async () => serverOs(2019));
         utils.gatherInputs.mock.mockImplementation(() => defaultInputs({ version: 'maxOs' }));
         await install();
         assert.equal(exec.exec.mock.calls[0].arguments[0], '"C:\\tmp\\exe\\setup.exe"');

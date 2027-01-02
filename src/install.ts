@@ -87,11 +87,12 @@ export default async function install() {
     if (!skipOsCheck && core.platform.platform !== 'win32') {
         throw new Error(`setup-sqlserver only supports Windows runners, got: ${core.platform.platform}`);
     }
-    const osVersion = await getOsVersion();
     if (!VERSIONS.has(version)) {
         throw new Error(`Unsupported SQL Version, supported versions are ${Array.from(VERSIONS.keys()).join(', ')}, got: ${version}`);
     }
     const config = VERSIONS.get(version)!;
+    // finding the OS version takes seconds, so only do it for a check that needs it
+    const osVersion = config.osSupport && !skipOsCheck ? await getOsVersion() : null;
     // try to fail fast if the OS is not supported
     if (config.osSupport) {
         const { min, max } = config.osSupport;
@@ -100,7 +101,7 @@ export default async function install() {
             core.info('Skipping OS checks');
         } else if (!osVersion) {
             core.notice('Unable to determine OS version, continuing tentatively');
-        } else if ((min && min > osVersion) || (max && max < osVersion)) {
+        } else if ((min && min > osVersion.serverVersion) || (max && max < osVersion.serverVersion)) {
             // construct a helpful error
             let message = 'Please use ';
             if (min) {
@@ -113,8 +114,17 @@ export default async function install() {
                 message += `windows-${max}`;
             }
             message += '.';
-            throw new Error(`Runner version windows-${osVersion} is not supported for SQL Server ${version}. ${message} Alternatively, set skip-os-check to attempt the installation anyway.`);
+            throw new Error(`${osVersion.name} is not supported for SQL Server ${version}. ${message} Alternatively, set skip-os-check to attempt the installation anyway.`);
         }
+    }
+    // every version is built for x64, and Windows on ARM64 emulates that, but setup of most versions fails there. An x64
+    // runner is emulated there too, and its Node reports x64, but the processor's name still starts with "ARM"
+    const isArm64 = core.platform.arch === 'arm64' || /^ARM/i.test(process.env.PROCESSOR_IDENTIFIER ?? '');
+    if (!skipOsCheck && isArm64) {
+        if (!config.installsOnArm64) {
+            throw new Error(`SQL Server ${version} can't be installed on an ARM64 machine. Please use a runner on an x64 machine. Alternatively, set skip-os-check to attempt the installation anyway.`);
+        }
+        core.notice(`Microsoft doesn't support SQL Server on ARM64, continuing tentatively with SQL Server ${version}`);
     }
     if (nativeClientVersion) {
         await core.group('Installing SQL Native Client', () => installNativeClient(nativeClientVersion));

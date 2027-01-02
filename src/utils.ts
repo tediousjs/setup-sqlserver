@@ -17,25 +17,50 @@ import type { VersionConfig } from './versions.ts';
 import { quoteWindowsArgument } from './windows-args.ts';
 
 /**
- * Helper function to determine the runner being used. Uses `systeminfo` to gather version.
+ * The first build of each Windows Server release, newest first. Older releases can't run the Node.js version that the
+ * action needs.
  *
- * See: https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/systeminfo
- *
- * @returns {number | null}
+ * See: https://learn.microsoft.com/en-us/windows-server/get-started/windows-server-release-info
  */
-export async function getOsVersion() {
+const SERVER_BUILDS = [
+    { build: 26100, serverVersion: 2025 },
+    { build: 20348, serverVersion: 2022 },
+    { build: 17763, serverVersion: 2019 },
+    { build: 14393, serverVersion: 2016 },
+];
+
+export interface OsVersion {
+    /** The name that Windows reports, for example "Microsoft Windows Server 2022 Datacenter". */
+    name: string;
+    /** The year of the newest Windows Server release whose build isn't newer. */
+    serverVersion: number;
+}
+
+/**
+ * Determine the Windows version of the runner from its build number, which every edition and display language has.
+ *
+ * Client editions have a build number but no server release, so they count as the newest server release that isn't newer
+ * than them: Windows 10 22H2 (19045) as 2019, and Windows 11 (22000 and later) as 2022 or 2025. For a limit of 2019, the
+ * only one in use, that matches what Microsoft supports: SQL Server 2012 and 2014 on Windows 10, but not on Windows 11.
+ *
+ * See: https://learn.microsoft.com/en-us/troubleshoot/sql/database-engine/install/windows/use-sql-server-in-windows
+ *
+ * @returns {Promise<OsVersion | null>} null if the version couldn't be determined
+ */
+export async function getOsVersion(): Promise<OsVersion | null> {
     try {
-        const systeminfo = await core.platform.getDetails();
-        // output the systeminfo in debug mode
+        const details = await core.platform.getDetails();
+        // output the details in debug mode
         if (core.isDebug()) {
-            core.startGroup('systeminfo');
-            core.debug(Object.entries(systeminfo).map((tuple) => tuple.join(': ')).join('\n'));
+            core.startGroup('OS details');
+            core.debug(Object.entries(details).map((tuple) => tuple.join(': ')).join('\n'));
             core.endGroup();
         }
-        // parse the "version" (year)
-        const version = systeminfo.name.match(/([0-9]+)/);
-        if (version) {
-            return parseInt(version[1], 10);
+        // the version is "major.minor.build"
+        const build = Number(details.version.split('.')[2]);
+        const release = SERVER_BUILDS.find((server) => server.build <= build);
+        if (release) {
+            return { name: details.name, serverVersion: release.serverVersion };
         }
     } catch (e) {
         // don't throw errors, so the action can be as permissive as possible
