@@ -1,5 +1,16 @@
 # Changelog
 
+## [4.2.1](https://github.com/tediousjs/setup-sqlserver/compare/v4.2.0...v4.2.1) (2027-01-02)
+
+### Bug Fixes
+
+* compare Windows build numbers in the OS check ([d505726](https://github.com/tediousjs/setup-sqlserver/commit/d505726caa802c3e81e9d2046896edef46a5e4ba))
+* stop early on ARM64 for versions that can't be installed there ([d3a05af](https://github.com/tediousjs/setup-sqlserver/commit/d3a05af4eac30c839ed4f58a37a006860fa234b1))
+
+### Performance Improvements
+
+* look up the Windows version only when a check needs it ([d3de5dc](https://github.com/tediousjs/setup-sqlserver/commit/d3de5dc6755cab48541191d24a80ae7e962b3cad))
+
 ## [4.2.0](https://github.com/tediousjs/setup-sqlserver/compare/v4.1.9...v4.2.0) (2026-12-31)
 
 ### Features
